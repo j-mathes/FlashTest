@@ -85,8 +85,11 @@
     }).join("") : '<div class="empty">No students added yet.</div>';
     $("#results").innerHTML = state.results.length ? state.results.map((result) => `<div class="result-row"><div><strong>${escapeHtml(result.student.name)}: ${result.score}%</strong><span>${escapeHtml(result.student.email)} · attempt ${attemptNumber(result)} · ${result.correct}/${result.total} correct</span></div></div>`).join("") : '<div class="empty">No submitted results yet.</div>';
     $("#download-tracking").disabled = !state.assignments.length;
+    $("#download-tracking-xlsx").disabled = !state.assignments.length;
     $("#download-roster").disabled = !state.roster.length;
+    $("#download-roster-xlsx").disabled = !state.roster.length;
     $("#download-grades").disabled = !state.results.length;
+    $("#download-grades-xlsx").disabled = !state.results.length;
     renderQuestionAnalytics();
   }
 
@@ -247,15 +250,25 @@
       event.target.value = "";
     }
   });
-  $("#download-roster").addEventListener("click", () => {
+  function rosterRows() {
     const rows = [["Student Name", "Student Email", "Assignment Status", "Score"]];
     for (const student of state.roster) {
       const assignment = assignmentFor(student.id);
       const result = assignment && resultFor(assignment.assignmentId);
       rows.push([student.name, student.email, result ? "Submitted" : assignment ? "Issued" : "Not issued", result ? `${result.score}%` : ""]);
     }
+    return rows;
+  }
+  $("#download-roster").addEventListener("click", () => {
+    const rows = rosterRows();
     FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-roster.csv`, FlashTest.csvText(rows), "text/csv");
     show("#roster-status", "Roster status CSV downloaded.");
+  });
+  $("#download-roster-xlsx").addEventListener("click", () => {
+    try {
+      FlashTest.downloadXlsx(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-roster.xlsx`, "Roster", rosterRows());
+      show("#roster-status", "Roster status XLSX downloaded.");
+    } catch (error) { show("#roster-status", escapeHtml(error.message), "error"); }
   });
   $("#roster").addEventListener("click", (event) => { const id = event.target.dataset.removeStudent; if (id) { state.roster = state.roster.filter((student) => student.id !== id); save(); render(); } });
   $("#generate-packages").addEventListener("click", async () => {
@@ -275,24 +288,44 @@
       show("#package-status", escapeHtml(error.message), "error");
     }
   });
-  $("#download-tracking").addEventListener("click", () => {
+  function trackingRows() {
     const rows = [["Student Name", "Student Email", "Test", "Assignment ID", "Password", "Issued At"]];
     for (const assignment of state.assignments) {
       const student = state.roster.find((item) => item.id === assignment.studentId);
       rows.push([student?.name, student?.email, state.test.title, assignment.assignmentId, assignment.password, assignment.issuedAt]);
     }
+    return rows;
+  }
+  $("#download-tracking").addEventListener("click", () => {
+    const rows = trackingRows();
     FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-assignment-tracking.csv`, FlashTest.csvText(rows), "text/csv");
     show("#package-status", "Author-only assignment tracking CSV downloaded. Do not distribute it to students.");
   });
-  $("#download-grades").addEventListener("click", () => {
+  $("#download-tracking-xlsx").addEventListener("click", () => {
+    try {
+      FlashTest.downloadXlsx(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-assignment-tracking.xlsx`, "Assignments", trackingRows());
+      show("#package-status", "Author-only assignment tracking XLSX downloaded. Do not distribute it to students.");
+    } catch (error) { show("#package-status", escapeHtml(error.message), "error"); }
+  });
+  function gradeRows() {
     const rows = [["Student Name", "Student Email", "Test", "Assignment ID", "Latest Attempt", "Score", "Correct", "Total", "Submitted At", "Status"]];
     for (const student of state.roster) {
       const assignment = assignmentFor(student.id);
       const result = assignment && resultFor(assignment.assignmentId);
       rows.push([student.name, student.email, state.test.title, assignment?.assignmentId || "", result ? attemptNumber(result) : "", result ? `${result.score}%` : "", result?.correct ?? "", result?.total ?? "", result?.submittedAt || "", result ? "Submitted" : assignment ? "Issued" : "Not issued"]);
     }
+    return rows;
+  }
+  $("#download-grades").addEventListener("click", () => {
+    const rows = gradeRows();
     FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-final-grades.csv`, FlashTest.csvText(rows), "text/csv");
     show("#result-status", "Final grades CSV downloaded. It uses each student's latest accepted attempt.");
+  });
+  $("#download-grades-xlsx").addEventListener("click", () => {
+    try {
+      FlashTest.downloadXlsx(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-final-grades.xlsx`, "Final grades", gradeRows());
+      show("#result-status", "Final grades XLSX downloaded. It uses each student's latest accepted attempt.");
+    } catch (error) { show("#result-status", escapeHtml(error.message), "error"); }
   });
   $("#import-result").addEventListener("click", () => {
     try {

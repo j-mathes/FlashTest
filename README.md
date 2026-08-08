@@ -93,9 +93,9 @@ The `FT1:` payload is Base64-encoded for transport, not encrypted. It includes t
 
 The Author app imports a CSV with a header row containing `Name` and `Email` (also accepts `Student Name`, `Full Name`, `Email Address`, and `Student Email`) or a two-column name/email CSV without headers. Imported rows merge with the current roster by email address; duplicate emails are skipped and existing assignments remain intact.
 
-Use **Download roster CSV** to export student name, email, assignment status (`Not issued`, `Issued`, or `Submitted`), and any submitted score. This is separate from the password-bearing assignment tracking CSV.
+Use **Download roster CSV** or **Download roster XLSX** to export student name, email, assignment status (`Not issued`, `Issued`, or `Submitted`), and any submitted score. This is separate from the assignment tracking export, which is available as CSV or XLSX and contains generated student passwords. Keep either tracking format private.
 
-After at least one result is imported, use **Download final grades CSV** for the full roster. It includes assignment IDs, the latest accepted attempt, score, correct/total counts, submission time, and status. It does not include generated passwords. This export is a gradebook snapshot, while Result intake retains the attempt-level audit list.
+After at least one result is imported, use **Download final grades CSV** or **Download final grades XLSX** for the full roster. It includes assignment IDs, the latest accepted attempt, score, correct/total counts, submission time, and status. It does not include generated passwords. This export is a gradebook snapshot, while Result intake retains the attempt-level audit list.
 
 ## Question Performance
 
@@ -115,11 +115,11 @@ After publishing the repository's `main` branch root with GitHub Pages, use:
 - `https://j-mathes.github.io/FlashTest/author/` for authoring and grading
 - `https://j-mathes.github.io/FlashTest/student/` for students
 
-Author tests, rosters, assignment records, passwords, and imported results are stored only in that browser's `localStorage`; clear browser data only after exporting any required records. Creating or unlocking protected packages uses the browser's Web Crypto API, which requires a secure context. GitHub Pages provides this through HTTPS; for local development, serve the files through `localhost` rather than relying on `file:` URLs.
+Author tests, rosters, assignment records, passwords, and imported results are stored only in that browser's `localStorage`; clear browser data only after exporting any required records. Creating or unlocking protected packages uses the browser's Web Crypto API, which requires a secure context. GitHub Pages provides this through HTTPS; for local development, serve the files through `localhost` rather than relying on `file:` URLs. XLSX exports use the SheetJS browser library loaded from cdnjs, so CSV exports remain available when offline but XLSX export requires an internet connection when the Author app loads.
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, references, safe inline formatting, and HTTPS/Base64 images; pre-test information cards; a searchable/filterable Question bank with missing-content diagnostics, selection, bulk level assignment, and previews; FlashQuiz CSV deck import; configurable time and local attempt limits; manual and CSV roster import; roster status and final-grade CSV exports; latest-attempt question performance charts; generated per-student AES-GCM-encrypted packages and passwords; author-only password-tracking CSV export; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, XLSX roster import/export, a local image library, multi-device author records, rich media beyond inline image URLs, or individual PDF reports.
+The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, references, safe inline formatting, and HTTPS/Base64 images; pre-test information cards; a searchable/filterable Question bank with missing-content diagnostics, selection, bulk level assignment, and previews; FlashQuiz CSV deck import; configurable time and local attempt limits; manual and CSV roster import; roster status, assignment tracking, and final-grade CSV/XLSX exports; latest-attempt question performance charts; generated per-student AES-GCM-encrypted packages and passwords; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, XLSX roster import, a local image library, multi-device author records, rich media beyond inline image URLs, or individual PDF reports.
 
 ## License
 

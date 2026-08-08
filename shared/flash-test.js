@@ -45,6 +45,13 @@ const FlashTest = (() => {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
+  function downloadXlsx(filename, sheetName, rows) {
+    if (!globalThis.XLSX) throw new Error("XLSX export requires the SheetJS library. Connect to the internet and reload the Author app.");
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), sheetName);
+    XLSX.writeFile(workbook, filename);
+  }
+
   function bytesToBase64(bytes) {
     let binary = "";
     for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -246,5 +253,5 @@ const FlashTest = (() => {
   }
 
   function resultCode(result) { return `-----BEGIN FLASHTEST RESULT-----\nFT1:${encode(result)}\n-----END FLASHTEST RESULT-----`; }
-  return { csvText, download, id, imageSources, inlineMarkdown, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importRosterCsv, createResult, parseResultCode, resultCode, encoder, decoder };
+  return { csvText, download, downloadXlsx, id, imageSources, inlineMarkdown, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importRosterCsv, createResult, parseResultCode, resultCode, encoder, decoder };
 })();
