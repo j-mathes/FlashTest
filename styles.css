@@ -66,6 +66,8 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3p
 .button { padding: 10px 14px; color: white; background: var(--forest); border: 1px solid var(--forest); border-radius: 4px; font-weight: 700; }
 .button:hover { background: #0e2924; }
 .button.secondary { color: var(--forest); background: white; }
+.file-button { display: inline-flex; align-items: center; width: auto; cursor: pointer; }
+.file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .button.warning { color: var(--ink); background: var(--gold); border-color: var(--gold); }
 .button.danger { color: white; background: var(--coral); border-color: var(--coral); }
 .button:disabled { cursor: not-allowed; opacity: .5; }

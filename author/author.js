@@ -172,6 +172,25 @@
       : FlashTest.importFlashQuizDeckRows(await importExcelRows(await deckEntry.async("arraybuffer")));
     return { ...deck, images: await archiveImages(archive) };
   }
+  function authoredTestDocument(workspace) {
+    return { format: "FlashTest Authored Test", version: 1, exportedAt: new Date().toISOString(), data: { test: workspace.test, imageLibrary: workspace.imageLibrary || {}, levelSettings: workspace.levelSettings || {}, savedFilters: workspace.savedFilters || [] } };
+  }
+  function downloadAuthoredTest(workspace, title = workspace.test.title) {
+    FlashTest.download(`${title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-authored-test.json`, JSON.stringify(authoredTestDocument(workspace), null, 2));
+  }
+  async function importAuthoredTest(file) {
+    const document = JSON.parse(await file.text());
+    if (document?.format !== "FlashTest Authored Test" || document.version !== 1 || !document.data?.test || !Array.isArray(document.data.test.questions)) {
+      throw new Error("This is not a supported FlashTest authored-test file.");
+    }
+    save();
+    state.activeTestId = FlashTest.id("workspace");
+    applyWorkspace({ test: { ...document.data.test, id: FlashTest.id("test") }, imageLibrary: document.data.imageLibrary || {}, levelSettings: document.data.levelSettings || {}, savedFilters: document.data.savedFilters || [], roster: [], assignments: [], results: [] });
+    syncTestInputs();
+    save();
+    render();
+    setAuthorTab("authoring");
+  }
   function assignmentFor(studentId) { return state.assignments.find((assignment) => assignment.studentId === studentId); }
   function attemptNumber(result) { return Number(result.attemptNumber) || 1; }
   function resultFor(assignmentId) {
@@ -267,7 +286,7 @@
       const workspace = record.workspace;
       const active = record.id === state.activeTestId;
       const updated = record.updatedAt ? new Date(record.updatedAt).toLocaleString() : "Not yet saved";
-      return `<article class="test-library-item ${active ? "active" : ""}"><div><strong>${escapeHtml(record.title)}</strong><span>${workspace.test.questions.length} questions · ${workspace.roster.length} students · ${workspace.assignments.length} assignments · ${workspace.results.length} results</span><small>Saved ${escapeHtml(updated)}</small></div><div class="test-library-actions">${active ? '<span class="current-test-label">Current</span>' : `<button class="button secondary compact-button" type="button" data-open-test="${record.id}">Open</button>`}<button class="button secondary compact-button" type="button" data-duplicate-test="${record.id}">Duplicate</button><button class="button danger compact-button" type="button" data-delete-test="${record.id}" ${records.length < 2 ? "disabled" : ""}>Delete</button></div></article>`;
+      return `<article class="test-library-item ${active ? "active" : ""}"><div><strong>${escapeHtml(record.title)}</strong><span>${workspace.test.questions.length} questions · ${workspace.roster.length} students · ${workspace.assignments.length} assignments · ${workspace.results.length} results</span><small>Saved ${escapeHtml(updated)}</small></div><div class="test-library-actions">${active ? '<span class="current-test-label">Current</span>' : `<button class="button secondary compact-button" type="button" data-open-test="${record.id}">Open</button>`}<button class="button secondary compact-button" type="button" data-export-authored-test="${record.id}">Export</button><button class="button secondary compact-button" type="button" data-duplicate-test="${record.id}">Duplicate</button><button class="button danger compact-button" type="button" data-delete-test="${record.id}" ${records.length < 2 ? "disabled" : ""}>Delete</button></div></article>`;
     }).join("") || '<div class="empty">No saved tests yet.</div>';
   }
   function cardImagePreview(value) {
@@ -297,10 +316,12 @@
     $("#download-tracking-xlsx").disabled = !state.assignments.length;
     $("#download-roster").disabled = !state.roster.length;
     $("#download-roster-xlsx").disabled = !state.roster.length;
+    $("#download-roster-xls").disabled = !state.roster.length;
     $("#download-grades").disabled = !state.results.length;
     $("#download-grades-xlsx").disabled = !state.results.length;
     $("#download-deck").disabled = !state.test.questions.length;
     $("#download-deck-xlsx").disabled = !state.test.questions.length;
+    $("#download-deck-xls").disabled = !state.test.questions.length;
     $("#download-shown-deck").disabled = !questions.length;
     $("#download-shown-deck-xlsx").disabled = !questions.length;
     $("#download-selected-deck").disabled = !selected.size;
@@ -321,8 +342,31 @@
     if (openId) return openSavedTest(openId);
     const duplicateId = event.target.dataset.duplicateTest;
     if (duplicateId) return duplicateSavedTest(duplicateId);
+    const exportId = event.target.dataset.exportAuthoredTest;
+    if (exportId) {
+      const record = state.testCatalog.find((item) => item.id === exportId);
+      if (record) downloadAuthoredTest(record.workspace, record.title);
+      return;
+    }
     const deleteId = event.target.dataset.deleteTest;
     if (deleteId) deleteSavedTest(deleteId);
+  });
+  $("#import-authored-test").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      await importAuthoredTest(file);
+      show("#test-library-status", `Imported ${escapeHtml(state.test.title)} as a new authored test. Student and grade data were not imported.`);
+    } catch (error) { show("#test-library-status", escapeHtml(error.message), "error"); }
+    finally { event.target.value = ""; }
+  });
+  document.addEventListener("click", async (event) => {
+    const deckButton = event.target.closest("[data-download-example-deck]");
+    const rosterButton = event.target.closest("[data-download-example-roster]");
+    try {
+      if (deckButton) { await downloadExampleDeck(deckButton.dataset.downloadExampleDeck); show("#test-status", `Example ${deckButton.dataset.downloadExampleDeck.toUpperCase()} deck downloaded.`); }
+      if (rosterButton) { downloadExampleRoster(rosterButton.dataset.downloadExampleRoster); show("#roster-status", `Example ${rosterButton.dataset.downloadExampleRoster.toUpperCase()} roster downloaded.`); }
+    } catch (error) { show(deckButton ? "#test-status" : "#roster-status", escapeHtml(error.message), "error"); }
   });
   $(".author-tabs").addEventListener("click", (event) => {
     const button = event.target.closest("[data-author-tab-button]");
@@ -351,12 +395,31 @@
     for (const question of questions) rows.push([question.level, question.reference, question.text, question.correctAnswer, ...question.wrongAnswers]);
     return rows;
   }
+  function exampleDeckRows() {
+    return [["[INFO_CARD]", "Review the instructions and reference material before starting."], ["Level", "Reference", "Question", "Correct Answer", "Wrong 1", "Wrong 2"], ["Unit 1", "Use the course formula sheet.", "What is 2 + 2?", "4", "3", "5"], ["Unit 2", "Review chapter 2.", "Which choice is a primary color?", "Blue", "Green", "Orange"]];
+  }
+  function exampleRosterRows() { return [["Name", "Email"], ["Ada Student", "ada@example.edu"], ["Riley Student", "riley@example.edu"]]; }
+  async function downloadExampleDeck(extension) {
+    const rows = exampleDeckRows();
+    if (extension === "csv") return FlashTest.download("flashtest-example-deck.csv", FlashTest.csvText(rows), "text/csv");
+    if (extension === "xlsx" || extension === "xls") return FlashTest.downloadXlsx(`flashtest-example-deck.${extension}`, "Deck", rows, extension === "xls" ? "biff8" : "xlsx");
+    if (!globalThis.JSZip) throw new Error("ZIP examples require JSZip. Connect to the internet and reload the Author app.");
+    const archive = new JSZip();
+    archive.file("flashtest-example-deck.csv", FlashTest.csvText(rows));
+    archive.file("manifest.txt", "FlashTest example FlashQuiz-compatible deck bundle\n");
+    FlashTest.downloadBlob("flashtest-example-deck.zip", await archive.generateAsync({ type: "blob" }));
+  }
+  function downloadExampleRoster(extension) {
+    const rows = exampleRosterRows();
+    if (extension === "csv") return FlashTest.download("flashtest-example-roster.csv", FlashTest.csvText(rows), "text/csv");
+    FlashTest.downloadXlsx(`flashtest-example-roster.${extension}`, "Roster", rows, extension === "xls" ? "biff8" : "xlsx");
+  }
   function deckFilename(extension, scope = "deck") { return `${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${scope}.${extension}`; }
   function downloadDeck(questions, scope, extension) {
     if (!questions.length) return show("#test-status", "No questions are available for this deck export.", "error");
     const rows = deckRows(questions);
     if (extension === "csv") FlashTest.download(deckFilename("csv", scope), FlashTest.csvText(rows), "text/csv");
-    else FlashTest.downloadXlsx(deckFilename("xlsx", scope), "Deck", rows);
+    else FlashTest.downloadXlsx(deckFilename(extension, scope), "Deck", rows, extension === "xls" ? "biff8" : "xlsx");
   }
   $("#download-deck").addEventListener("click", () => {
     FlashTest.download(deckFilename("csv"), FlashTest.csvText(deckRows()), "text/csv");
@@ -366,6 +429,12 @@
     try {
       FlashTest.downloadXlsx(deckFilename("xlsx"), "Deck", deckRows());
       show("#test-status", "FlashQuiz-compatible deck XLSX downloaded.");
+    } catch (error) { show("#test-status", escapeHtml(error.message), "error"); }
+  });
+  $("#download-deck-xls").addEventListener("click", () => {
+    try {
+      FlashTest.downloadXlsx(deckFilename("xls"), "Deck", deckRows(), "biff8");
+      show("#test-status", "FlashQuiz-compatible deck XLS downloaded.");
     } catch (error) { show("#test-status", escapeHtml(error.message), "error"); }
   });
   function imageExtension(dataUrl, name) {
@@ -724,6 +793,12 @@
     try {
       FlashTest.downloadXlsx(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-roster.xlsx`, "Roster", rosterRows());
       show("#roster-status", "Roster status XLSX downloaded.");
+    } catch (error) { show("#roster-status", escapeHtml(error.message), "error"); }
+  });
+  $("#download-roster-xls").addEventListener("click", () => {
+    try {
+      FlashTest.downloadXlsx(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-roster.xls`, "Roster", rosterRows(), "biff8");
+      show("#roster-status", "Roster status XLS downloaded.");
     } catch (error) { show("#roster-status", escapeHtml(error.message), "error"); }
   });
   $("#roster").addEventListener("click", (event) => {

@@ -66,11 +66,11 @@ const FlashTest = (() => {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
-  function downloadXlsx(filename, sheetName, rows) {
-    if (!globalThis.XLSX) throw new Error("XLSX export requires the SheetJS library. Connect to the internet and reload the Author app.");
+  function downloadXlsx(filename, sheetName, rows, bookType = "xlsx") {
+    if (!globalThis.XLSX) throw new Error("Spreadsheet export requires the SheetJS library. Connect to the internet and reload the Author app.");
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), sheetName);
-    XLSX.writeFile(workbook, filename);
+    XLSX.writeFile(workbook, filename, { bookType });
   }
 
   function bytesToBase64(bytes) {

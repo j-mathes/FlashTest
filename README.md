@@ -9,6 +9,8 @@ Both applications are static files and work on GitHub Pages without a server or 
 
 The Author app groups work into four tabs: **Authoring** for test details, image assets, imports/exports, the question deck, and preview; **Test management** for the local library of authored tests; **Classes & roster** for students, assignments, and tracking exports; and **Reporting & grading** for returned result codes, grades, reports, and question analytics. Each saved test retains its own questions, image library, roster, assignments, results, and reports. Use Test management to create, open, duplicate, or delete local test workspaces.
 
+Test management also imports and exports a single **FlashTest Authored Test** JSON file. It transfers the test settings, questions, levels, saved filters, information card, and local image library, but intentionally excludes roster entries, student packages, passwords, submitted results, and grades. Importing an authored-test file creates a new local test workspace.
+
 ## Initial Workflow
 
 1. Open the Author app and save the test details, including an optional time limit and allowed-attempt limit. Set allowed attempts to `0` for no local limit.
@@ -45,6 +47,8 @@ Unit 1,,What is 2 + 2?,4,5
 References appear after submission when the feedback policy is **Correct answers and references**. Markdown image URLs in imported text can render. FlashQuiz local-image references such as `[LOCAL:diagram.png]` render when `diagram.png` is present in the Author app's local image library. Importing a deck replaces the active test questions and clears existing assignment and result records, preventing results from being associated with a changed test.
 
 FlashQuiz bundle ZIPs can also be imported when they contain one CSV, XLSX, or XLS deck. FlashTest imports the deck and its PNG, JPEG, GIF, WebP, or SVG image files into the local image library. Use **Download bundle ZIP** to create a FlashQuiz-compatible CSV plus `images/` bundle from the current test and library.
+
+The Authoring tab provides sample deck downloads in every supported deck import format: CSV, XLSX, XLS, and ZIP. Classes & roster similarly provides sample roster downloads in CSV, XLSX, and XLS. These files use the same headers and layout FlashTest expects during import.
 
 Use **Download deck CSV** or **Download deck XLSX** to save the current question bank, including its pre-test information card, levels, references, and every wrong-answer column. In the Question bank, level and text filters control **Download shown CSV/XLSX**, while question checkboxes control **Download selected CSV/XLSX**. Filtered and selected exports retain the information card but do not alter the master test. Deck exports do not include roster, assignment, password, or result data.
 
