@@ -14,6 +14,12 @@
   --answer-font-size: 1rem;
   --question-font-family: Georgia, "Times New Roman", serif;
   --answer-font-family: Georgia, "Times New Roman", serif;
+  --feedback-font-size: .92rem;
+  --reference-font-size: .94rem;
+  --feedback-font-family: Georgia, "Times New Roman", serif;
+  --reference-font-family: Georgia, "Times New Roman", serif;
+  --report-even: #fcfcfa;
+  --report-odd: #f3f8f4;
   font-family: Georgia, "Times New Roman", serif;
 }
 
@@ -121,6 +127,7 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3p
 .level-manager-row span:nth-child(2), .image-library-row span { flex: 1; color: var(--muted); }
 .saved-filter-row .filter-button { flex: 1; text-align: left; }
 .image-library-row img { width: 42px; height: 32px; border: 1px solid var(--line); border-radius: 3px; object-fit: contain; }
+.image-library-row small { display: block; margin-top: 2px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: .65rem; }
 .level-badge { display: inline-block; margin-right: 6px; padding: 2px 6px; color: var(--level-ink); background: var(--level-color); border-radius: 3px; font-family: ui-monospace, Consolas, monospace; font-size: .68rem; font-weight: 700; }
 .selection-actions { display: flex; align-items: end; flex-wrap: wrap; gap: 9px; margin-top: 14px; padding: 12px; background: #eef5ef; border: 1px solid #c8decf; border-radius: 4px; }
 .selection-actions label { flex: 1 1 180px; }
@@ -182,9 +189,13 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3p
 .feedback-panel h2 { margin-bottom: 14px; font-size: 1.25rem; font-weight: 500; }
 .feedback-list { display: grid; gap: 8px; }
 .feedback-item { display: grid; gap: 5px; padding: 11px 12px; border-left: 4px solid var(--line); background: white; font-size: .92rem; }
+.feedback-item { font-family: var(--feedback-font-family); font-size: var(--feedback-font-size); }
 .feedback-item.correct { border-left-color: var(--green); }
 .feedback-item.incorrect { border-left-color: var(--coral); }
 .feedback-item span { color: var(--muted); line-height: 1.35; }
+.feedback-item span, .preview-reference { font-family: var(--reference-font-family); font-size: var(--reference-font-size); }
+.result-row:nth-child(odd) { background: var(--report-odd); }
+.result-row:nth-child(even) { background: var(--report-even); }
 .analytics-list { display: grid; gap: 13px; margin-top: 18px; }
 .analytics-item { padding: 13px; background: #fcfcfa; border: 1px solid var(--line); border-radius: 4px; }
 .analytics-heading { display: flex; justify-content: space-between; gap: 14px; margin-bottom: 9px; font-size: .92rem; }
@@ -202,9 +213,12 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3p
 .settings-dialog { width: min(620px, 100%); max-height: calc(100vh - 40px); overflow: auto; padding: 24px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--shadow); }
 .settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 15px; }
 .settings-heading h2 { margin: 0; font-size: 1.35rem; }
-.image-lightbox { cursor: zoom-out; }
-.image-lightbox img { max-width: min(100%, 1100px); max-height: calc(100vh - 80px); object-fit: contain; box-shadow: var(--shadow); }
-.image-lightbox-close { position: fixed; top: 18px; right: 18px; padding: 8px 10px; color: white; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.45); border-radius: 3px; font-weight: 700; }
+.image-lightbox { overflow: hidden; cursor: grab; touch-action: none; }
+.image-lightbox:active { cursor: grabbing; }
+.image-lightbox img { max-width: min(100%, 1100px); max-height: calc(100vh - 100px); object-fit: contain; box-shadow: var(--shadow); transition: transform .08s linear; }
+.image-lightbox-toolbar { position: fixed; z-index: 1; top: 18px; right: 18px; display: flex; gap: 5px; }
+.image-lightbox-toolbar button, .pwa-update { padding: 8px 10px; color: white; background: rgba(0,0,0,.68); border: 1px solid rgba(255,255,255,.45); border-radius: 3px; font-weight: 700; }
+.pwa-update { position: fixed; z-index: 30; right: 20px; bottom: 20px; background: var(--forest); box-shadow: var(--shadow); }
 
 :root[data-theme="dark"] .panel, :root[data-theme="dark"] .test-library-item, :root[data-theme="dark"] .question-row, :root[data-theme="dark"] .roster-row, :root[data-theme="dark"] .result-row, :root[data-theme="dark"] .builder-question-card, :root[data-theme="dark"] .analytics-item, :root[data-theme="dark"] .answer, :root[data-theme="dark"] .feedback-item { background: var(--surface); }
 :root[data-theme="dark"] .button.secondary { color: var(--ink); background: #294139; }

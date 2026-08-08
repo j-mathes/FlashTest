@@ -1,5 +1,5 @@
 (() => {
-  const defaultState = () => ({ test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, allowResume: false, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [], testCatalog: [], activeTestId: FlashTest.id("workspace"), preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } });
+  const defaultState = () => ({ test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, allowResume: false, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, imageGroups: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [], testCatalog: [], activeTestId: FlashTest.id("workspace"), preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } });
   const state = defaultState();
   let activeEditorField = null;
   let activeAuthorTab = "authoring";
@@ -21,7 +21,7 @@
 
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
   function workspaceSnapshot() {
-    return { test: state.test, imageLibrary: state.imageLibrary, levelSettings: state.levelSettings, savedFilters: state.savedFilters, roster: state.roster, assignments: state.assignments, results: state.results };
+    return { test: state.test, imageLibrary: state.imageLibrary, imageGroups: state.imageGroups, levelSettings: state.levelSettings, savedFilters: state.savedFilters, roster: state.roster, assignments: state.assignments, results: state.results };
   }
   function syncActiveTestRecord() {
     state.testCatalog ??= [];
@@ -41,6 +41,7 @@
     state.test.allowedAttempts ??= 1;
     state.test.infoCard ??= "";
     state.imageLibrary ??= {};
+    state.imageGroups ??= {};
     state.levelSettings ??= {};
     state.savedFilters ??= [];
   }
@@ -58,7 +59,7 @@
   function newTestWorkspace() {
     save();
     state.activeTestId = FlashTest.id("workspace");
-    applyWorkspace({ test: { id: FlashTest.id("test"), title: "Untitled test", timeLimitMinutes: 20, allowedAttempts: 1, allowResume: false, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [] });
+    applyWorkspace({ test: { id: FlashTest.id("test"), title: "Untitled test", timeLimitMinutes: 20, allowedAttempts: 1, allowResume: false, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, imageGroups: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [] });
     syncTestInputs();
     save();
     render();
@@ -108,7 +109,7 @@
       format: "FlashTest Author Backup",
       version: 1,
       exportedAt: new Date().toISOString(),
-      data: { test: state.test, imageLibrary: state.imageLibrary, levelSettings: state.levelSettings, savedFilters: state.savedFilters, roster: state.roster, assignments: state.assignments, results: state.results, testCatalog: state.testCatalog, activeTestId: state.activeTestId }
+      data: { test: state.test, imageLibrary: state.imageLibrary, imageGroups: state.imageGroups, levelSettings: state.levelSettings, savedFilters: state.savedFilters, roster: state.roster, assignments: state.assignments, results: state.results, testCatalog: state.testCatalog, activeTestId: state.activeTestId }
     };
   }
   function backupFilename() { return `${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-author-backup.json`; }
@@ -119,7 +120,7 @@
     if (!data?.test || !Array.isArray(data.test.questions) || !Array.isArray(data.roster) || !Array.isArray(data.assignments) || !Array.isArray(data.results)) {
       throw new Error("This author backup is missing required workspace data.");
     }
-    Object.assign(state, { test: data.test, imageLibrary: data.imageLibrary || {}, levelSettings: data.levelSettings || {}, savedFilters: data.savedFilters || [], roster: data.roster, assignments: data.assignments, results: data.results, testCatalog: data.testCatalog || [], activeTestId: data.activeTestId || FlashTest.id("workspace"), preview: { questions: [], index: 0 }, builder: resetBuilder() });
+    Object.assign(state, { test: data.test, imageLibrary: data.imageLibrary || {}, imageGroups: data.imageGroups || {}, levelSettings: data.levelSettings || {}, savedFilters: data.savedFilters || [], roster: data.roster, assignments: data.assignments, results: data.results, testCatalog: data.testCatalog || [], activeTestId: data.activeTestId || FlashTest.id("workspace"), preview: { questions: [], index: 0 }, builder: resetBuilder() });
     state.test.allowedAttempts ??= 1;
     state.test.infoCard ??= "";
     save();
@@ -162,6 +163,21 @@
     }
     return images;
   }
+  function imageGroup(name) { return state.imageGroups[name] || "General"; }
+  async function manifestDiagnostics(archive) {
+    const entries = Object.values(archive.files).filter((entry) => !entry.dir);
+    const manifest = entries.find((entry) => /(^|\/)manifest\.txt$/i.test(entry.name));
+    if (!manifest) return { group: "", missing: [], extra: [] };
+    const text = await manifest.async("text");
+    const listed = new Set();
+    const group = text.match(/^Group:\s*(.+)$/im)?.[1]?.trim() || "";
+    text.split(/\r?\n/).forEach((line) => {
+      const match = line.match(/^\s+(images\/.+)\s*$/i);
+      if (match) listed.add(match[1].trim());
+    });
+    const actual = new Set(entries.filter((entry) => !/manifest\.txt$/i.test(entry.name)).map((entry) => entry.name.replace(/\\/g, "/")));
+    return { group, missing: [...listed].filter((name) => !actual.has(name)), extra: [...actual].filter((name) => !listed.has(name)) };
+  }
   function imageExtension(dataUrl, name) {
     if (/\.(png|jpe?g|gif|webp|svg)$/i.test(name)) return name;
     const type = dataUrl.match(/^data:image\/([^;]+);/i)?.[1]?.replace("jpeg", "jpg") || "png";
@@ -169,41 +185,49 @@
   }
   async function importImageLibraryZip(file) {
     if (!globalThis.JSZip) throw new Error("Image-library ZIP import requires JSZip. Connect to the internet and reload the Author app.");
-    const images = await archiveImages(await JSZip.loadAsync(await file.arrayBuffer()));
+    const archive = await JSZip.loadAsync(await file.arrayBuffer());
+    const diagnostics = await manifestDiagnostics(archive);
+    const images = await archiveImages(archive);
     const names = Object.keys(images);
     if (!names.length) throw new Error("This ZIP does not contain supported image files.");
     Object.assign(state.imageLibrary, images);
+    const group = diagnostics.group || file.name.replace(/\.zip$/i, "") || "Imported";
+    names.forEach((name) => { state.imageGroups[name] = group; });
     save();
     render();
-    show("#image-status", `Imported ${names.length} image${names.length === 1 ? "" : "s"} into the local library.`);
+    const warnings = [diagnostics.missing.length ? `${diagnostics.missing.length} manifest file${diagnostics.missing.length === 1 ? " is" : "s are"} missing` : "", diagnostics.extra.length ? `${diagnostics.extra.length} unlisted file${diagnostics.extra.length === 1 ? "" : "s"}` : ""].filter(Boolean).join("; ");
+    show("#image-status", `Imported ${names.length} image${names.length === 1 ? "" : "s"} into group ${escapeHtml(group)}${warnings ? `. Warning: ${warnings}.` : "."}`, warnings ? "info" : "ok");
   }
-  async function downloadImageLibraryZip() {
+  async function downloadImageLibraryZip(group = "") {
     if (!globalThis.JSZip) throw new Error("Image-library ZIP export requires JSZip. Connect to the internet and reload the Author app.");
     const archive = new JSZip();
-    for (const [name, dataUrl] of Object.entries(state.imageLibrary)) {
+    const entries = Object.entries(state.imageLibrary).filter(([name]) => !group || imageGroup(name) === group);
+    for (const [name, dataUrl] of entries) {
       const source = String(dataUrl).match(/^data:[^;]+;base64,(.+)$/i);
       if (source) archive.file(`images/${imageExtension(dataUrl, name)}`, source[1], { base64: true });
     }
-    archive.file("manifest.txt", "FlashTest image library bundle\n");
-    FlashTest.downloadBlob(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-image-library.zip`, await archive.generateAsync({ type: "blob" }));
+    archive.file("manifest.txt", ["FlashTest Image Library Manifest", "Group: " + (group || "All images"), "", "Files included:", ...entries.map(([name, dataUrl]) => `  images/${imageExtension(dataUrl, name)}`)].join("\r\n"));
+    const suffix = group ? `-${group.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}` : "";
+    FlashTest.downloadBlob(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-image-library${suffix}.zip`, await archive.generateAsync({ type: "blob" }));
   }
   async function importDeck(file) {
     if (!/\.zip$/i.test(file.name)) {
       const rows = await importRows(file);
-      return { ...(rows ? FlashTest.importFlashQuizDeckRows(rows) : FlashTest.importFlashQuizDeck(await file.text())), images: {} };
+      return { ...(rows ? FlashTest.importFlashQuizDeckRows(rows) : FlashTest.importFlashQuizDeck(await file.text())), images: {}, diagnostics: { missing: [], extra: [] } };
     }
     if (!globalThis.JSZip) throw new Error("Bundle ZIP import requires JSZip. Connect to the internet and reload the Author app.");
     const archive = await JSZip.loadAsync(await file.arrayBuffer());
+    const diagnostics = await manifestDiagnostics(archive);
     const deckEntry = Object.values(archive.files).find((entry) => !entry.dir && /\.(csv|xlsx|xls)$/i.test(entry.name));
     if (!deckEntry) throw new Error("This ZIP does not contain a FlashQuiz CSV or Excel deck.");
     const extension = deckEntry.name.match(/\.(csv|xlsx|xls)$/i)[1].toLowerCase();
     const deck = extension === "csv"
       ? FlashTest.importFlashQuizDeck(await deckEntry.async("text"))
       : FlashTest.importFlashQuizDeckRows(await importExcelRows(await deckEntry.async("arraybuffer")));
-    return { ...deck, images: await archiveImages(archive) };
+    return { ...deck, images: await archiveImages(archive), diagnostics };
   }
   function authoredTestDocument(workspace) {
-    return { format: "FlashTest Authored Test", version: 1, exportedAt: new Date().toISOString(), data: { test: workspace.test, imageLibrary: workspace.imageLibrary || {}, levelSettings: workspace.levelSettings || {}, savedFilters: workspace.savedFilters || [] } };
+    return { format: "FlashTest Authored Test", version: 1, exportedAt: new Date().toISOString(), data: { test: workspace.test, imageLibrary: workspace.imageLibrary || {}, imageGroups: workspace.imageGroups || {}, levelSettings: workspace.levelSettings || {}, savedFilters: workspace.savedFilters || [] } };
   }
   function downloadAuthoredTest(workspace, title = workspace.test.title) {
     FlashTest.download(`${title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-authored-test.json`, JSON.stringify(authoredTestDocument(workspace), null, 2));
@@ -215,7 +239,7 @@
     }
     save();
     state.activeTestId = FlashTest.id("workspace");
-    applyWorkspace({ test: { ...document.data.test, id: FlashTest.id("test") }, imageLibrary: document.data.imageLibrary || {}, levelSettings: document.data.levelSettings || {}, savedFilters: document.data.savedFilters || [], roster: [], assignments: [], results: [] });
+    applyWorkspace({ test: { ...document.data.test, id: FlashTest.id("test") }, imageLibrary: document.data.imageLibrary || {}, imageGroups: document.data.imageGroups || {}, levelSettings: document.data.levelSettings || {}, savedFilters: document.data.savedFilters || [], roster: [], assignments: [], results: [] });
     syncTestInputs();
     save();
     render();
@@ -369,7 +393,14 @@
     $("#generate-selected-packages-zip").disabled = !selected.size || !state.roster.length;
     $("#download-bundle").disabled = !state.test.questions.length;
     const imageNames = Object.keys(state.imageLibrary);
-    $("#image-library").innerHTML = imageNames.length ? imageNames.map((name) => `<div class="image-library-row"><img src="${state.imageLibrary[name]}" alt=""><span>${escapeHtml(name)}</span><button class="icon-button" type="button" data-remove-image="${escapeHtml(name)}" aria-label="Remove ${escapeHtml(name)}">×</button></div>`).join("") : '<div class="hint">No local images have been added.</div>';
+    $("#image-library").innerHTML = imageNames.length ? imageNames.map((name) => `<div class="image-library-row"><img src="${state.imageLibrary[name]}" alt=""><span>${escapeHtml(name)}<small>${escapeHtml(imageGroup(name))}</small></span><button class="icon-button" type="button" data-remove-image="${escapeHtml(name)}" aria-label="Remove ${escapeHtml(name)}">×</button></div>`).join("") : '<div class="hint">No local images have been added.</div>';
+    const groupSelect = $("#image-group-export");
+    if (groupSelect) {
+      const selectedGroup = groupSelect.value;
+      const groups = [...new Set(imageNames.map(imageGroup))].sort((left, right) => left.localeCompare(right));
+      groupSelect.innerHTML = `<option value="">All images</option>${groups.map((group) => `<option value="${escapeHtml(group)}">${escapeHtml(group)}</option>`).join("")}`;
+      groupSelect.value = groups.includes(selectedGroup) ? selectedGroup : "";
+    }
     renderTestLibrary();
     renderQuestionAnalytics();
   }
@@ -530,6 +561,7 @@
       state.test.questions = importedDeck.questions;
       state.test.infoCard = importedDeck.infoCard;
       state.imageLibrary = importedDeck.images;
+      state.imageGroups = Object.fromEntries(Object.keys(importedDeck.images).map((name) => [name, file.name.replace(/\.zip$/i, "") || "Imported deck"]));
       state.levelSettings = {};
       state.savedFilters = [];
       state.assignments = [];
@@ -540,7 +572,8 @@
       save();
       render();
       const imageMessage = Object.keys(importedDeck.images).length ? ` and ${Object.keys(importedDeck.images).length} local image${Object.keys(importedDeck.images).length === 1 ? "" : "s"}` : "";
-      show("#test-status", `Imported ${importedDeck.questions.length} question${importedDeck.questions.length === 1 ? "" : "s"}${importedDeck.infoCard ? " and a pre-test information card" : ""}${imageMessage}${/\.zip$/i.test(file.name) ? " from the bundle ZIP" : ""}. Existing assignment and result records were cleared.`);
+      const warnings = [importedDeck.diagnostics?.missing?.length ? `${importedDeck.diagnostics.missing.length} manifest file${importedDeck.diagnostics.missing.length === 1 ? " is" : "s are"} missing` : "", importedDeck.diagnostics?.extra?.length ? `${importedDeck.diagnostics.extra.length} unlisted file${importedDeck.diagnostics.extra.length === 1 ? "" : "s"}` : ""].filter(Boolean).join("; ");
+      show("#test-status", `Imported ${importedDeck.questions.length} question${importedDeck.questions.length === 1 ? "" : "s"}${importedDeck.infoCard ? " and a pre-test information card" : ""}${imageMessage}${/\.zip$/i.test(file.name) ? " from the bundle ZIP" : ""}. Existing assignment and result records were cleared.${warnings ? ` Warning: ${warnings}.` : ""}`, warnings ? "info" : "ok");
     } catch (error) {
       show("#test-status", escapeHtml(error.message), "error");
     } finally {
@@ -749,20 +782,29 @@
   $("#set-selected-level").insertAdjacentElement("afterend", splitSelectedButton);
   splitSelectedButton.addEventListener("click", () => createTestFromQuestions(selectedQuestions(), `Split: ${state.test.title}`));
   $("#remove-selected").addEventListener("click", () => updateSelectedQuestions((ids) => { state.test.questions = state.test.questions.filter((question) => !ids.has(question.id)); }));
+  const imageGroupField = document.createElement("label");
+  imageGroupField.innerHTML = 'Image group<input id="image-group-name" placeholder="General">';
+  $("#image-name").closest("label").insertAdjacentElement("afterend", imageGroupField);
+  const imageGroupExport = document.createElement("label");
+  imageGroupExport.innerHTML = 'Export group<select id="image-group-export"><option value="">All images</option></select>';
+  $("#download-image-zip").insertAdjacentElement("beforebegin", imageGroupExport);
   $("#import-images").addEventListener("change", async (event) => {
     const files = [...event.target.files];
     const customName = $("#image-name").value.trim();
+    const group = $("#image-group-name").value.trim() || "General";
     try {
       if (customName && files.length !== 1) throw new Error("A custom image name can be used with one file at a time.");
       if (!files.length) return;
       for (const file of files) {
         if (!file.type.startsWith("image/")) throw new Error("Choose image files only.");
-        state.imageLibrary[customName || file.name] = await imageDataUrl(file);
+        const name = customName || file.name;
+        state.imageLibrary[name] = await imageDataUrl(file);
+        state.imageGroups[name] = group;
       }
       $("#image-name").value = "";
       save();
       render();
-      show("#image-status", `Added ${files.length} local image${files.length === 1 ? "" : "s"}. Reference an image with [LOCAL:${customName || files[0].name}].`);
+      show("#image-status", `Added ${files.length} local image${files.length === 1 ? "" : "s"} to ${escapeHtml(group)}. Reference an image with [LOCAL:${customName || files[0].name}].`);
     } catch (error) { show("#image-status", escapeHtml(error.message), "error"); }
     finally { event.target.value = ""; }
   });
@@ -770,6 +812,7 @@
     const name = event.target.dataset.removeImage;
     if (!name) return;
     delete state.imageLibrary[name];
+    delete state.imageGroups[name];
     save();
     render();
   });
@@ -782,15 +825,16 @@
   });
   $("#download-image-zip").addEventListener("click", async () => {
     try {
-      await downloadImageLibraryZip();
-      show("#image-status", "Image-library ZIP downloaded.");
+      const group = $("#image-group-export").value;
+      await downloadImageLibraryZip(group);
+      show("#image-status", `${group || "All"} image-library ZIP downloaded.`);
     } catch (error) { show("#image-status", escapeHtml(error.message), "error"); }
   });
   function createTestFromQuestions(questions, title) {
     if (!questions.length) return show("#test-status", "Select at least one question before creating a new test.", "error");
     save();
     state.activeTestId = FlashTest.id("workspace");
-    applyWorkspace({ test: { ...clone(state.test), id: FlashTest.id("test"), title, questions: clone(questions) }, imageLibrary: clone(state.imageLibrary), levelSettings: clone(state.levelSettings), savedFilters: [], roster: [], assignments: [], results: [] });
+    applyWorkspace({ test: { ...clone(state.test), id: FlashTest.id("test"), title, questions: clone(questions) }, imageLibrary: clone(state.imageLibrary), imageGroups: clone(state.imageGroups), levelSettings: clone(state.levelSettings), savedFilters: [], roster: [], assignments: [], results: [] });
     syncTestInputs();
     save();
     render();
@@ -801,11 +845,12 @@
   function replaceLocalReferences(value, renamed) {
     return Object.entries(renamed).reduce((text, [from, to]) => text.replace(new RegExp(`\\[LOCAL:${from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]`, "gi"), `[LOCAL:${to}]`), String(value || ""));
   }
-  function mergeSourceImages(destination, source) {
+  function mergeSourceImages(destination, source, imagePolicy = "rename") {
     const renamed = {};
     for (const [name, dataUrl] of Object.entries(source.imageLibrary || {})) {
       let target = name;
       let suffix = 2;
+      if (imagePolicy === "first" && destination.imageLibrary[target] && destination.imageLibrary[target] !== dataUrl) continue;
       while (destination.imageLibrary[target] && destination.imageLibrary[target] !== dataUrl) {
         const match = name.match(/^(.*?)(\.[^.]+)?$/);
         target = `${match[1]}-${suffix}${match[2] || ""}`;
@@ -821,19 +866,24 @@
       question.wrongAnswers = question.wrongAnswers.map((answer) => replaceLocalReferences(answer, renamed));
     });
   }
-  function combineSelectedTests() {
-    const records = state.testCatalog.filter((record) => combineTestIds.has(record.id));
-    if (records.length < 2) return show("#test-library-status", "Select at least two tests to combine.", "error");
+  function combineFingerprint(question) { return JSON.stringify([question.text, question.correctAnswer, question.wrongAnswers, question.level, question.reference]); }
+  function completeCombine(records, form) {
+    const imagePolicy = form.elements.imagePolicy.value;
+    const keepDuplicates = form.elements.keepDuplicates.value === "all";
     const workspace = { test: { ...clone(records[0].workspace.test), id: FlashTest.id("test"), title: `Combined: ${records.map((record) => record.title).join(" + ")}`, questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [] };
     const seen = new Set();
     records.forEach((record) => {
       const source = clone(record.workspace);
-      mergeSourceImages(workspace, source);
+      mergeSourceImages(workspace, source, imagePolicy);
       Object.entries(source.levelSettings || {}).forEach(([level, settings]) => { workspace.levelSettings[level] ??= settings; });
       source.test.questions.forEach((question) => {
-        const fingerprint = JSON.stringify([question.text, question.correctAnswer, question.wrongAnswers, question.level, question.reference]);
-        if (!seen.has(fingerprint)) { seen.add(fingerprint); workspace.test.questions.push(question); }
+        const fingerprint = combineFingerprint(question);
+        if (keepDuplicates || !seen.has(fingerprint)) { seen.add(fingerprint); workspace.test.questions.push(question); }
       });
+    });
+    records.flatMap((record) => Object.entries(record.workspace.levelSettings || {})).forEach(([level]) => {
+      const chosen = form.elements[`level-${level}`]?.value;
+      if (chosen) workspace.levelSettings[level] = { color: chosen };
     });
     state.activeTestId = FlashTest.id("workspace");
     applyWorkspace(workspace);
@@ -842,6 +892,29 @@
     save();
     render();
     show("#test-library-status", `Created combined test with ${state.test.questions.length} unique questions.`);
+  }
+  function combineSelectedTests() {
+    const records = state.testCatalog.filter((record) => combineTestIds.has(record.id));
+    if (records.length < 2) return show("#test-library-status", "Select at least two tests to combine.", "error");
+    const levelOptions = new Map();
+    const imageConflicts = {};
+    const questionCounts = new Map();
+    records.forEach((record) => {
+      Object.entries(record.workspace.levelSettings || {}).forEach(([level, settings]) => { const colors = levelOptions.get(level) || new Set(); colors.add(settings.color); levelOptions.set(level, colors); });
+      Object.entries(record.workspace.imageLibrary || {}).forEach(([name, source]) => { const images = imageConflicts[name] || new Set(); images.add(source); imageConflicts[name] = images; });
+      record.workspace.test.questions.forEach((question) => { const fingerprint = combineFingerprint(question); questionCounts.set(fingerprint, (questionCounts.get(fingerprint) || 0) + 1); });
+    });
+    const levelConflicts = [...levelOptions.entries()].filter(([, colors]) => colors.size > 1);
+    const imageNames = Object.entries(imageConflicts).filter(([, images]) => images.size > 1).map(([name]) => name);
+    const duplicateCount = [...questionCounts.values()].filter((count) => count > 1).length;
+    const overlay = document.createElement("div");
+    overlay.className = "settings-overlay";
+    overlay.innerHTML = `<form class="settings-dialog combine-dialog"><div class="settings-heading"><h2>Combine tests</h2><button class="icon-button" type="button" data-close-settings aria-label="Close combine review">×</button></div><p>${records.map((record) => escapeHtml(record.title)).join(" + ")}</p><label>Duplicate questions<select name="keepDuplicates"><option value="unique">Keep one copy of each exact duplicate</option><option value="all">Keep every duplicate</option></select></label><label>Different images with the same name<select name="imagePolicy"><option value="rename">Keep both and rename incoming images</option><option value="first">Keep the first image under that name</option></select></label>${levelConflicts.length ? `<h3>Level color conflicts</h3>${levelConflicts.map(([level, colors]) => `<label>${escapeHtml(level)}<select name="level-${escapeHtml(level)}">${[...colors].map((color) => `<option value="${color}">${color}</option>`).join("")}</select></label>`).join("")}` : ""}<p class="hint">${duplicateCount ? `${duplicateCount} duplicate question group${duplicateCount === 1 ? "" : "s"} found. ` : "No exact duplicate questions. "}${imageNames.length ? `${imageNames.length} same-name image conflict${imageNames.length === 1 ? "" : "s"} found.` : "No same-name image conflicts."}</p><div class="actions"><button class="button" type="submit">Create combined test</button></div></form>`;
+    document.body.appendChild(overlay);
+    overlay.querySelector(".field-grid").insertAdjacentHTML("beforeend", '<label>Feedback font<select id="author-feedback-font"><option value="serif">Serif</option><option value="sans">Sans serif</option><option value="mono">Monospace</option></select></label><label>Feedback size<select id="author-feedback-size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label><label>Reference font<select id="author-reference-font"><option value="serif">Serif</option><option value="sans">Sans serif</option><option value="mono">Monospace</option></select></label><label>Reference size<select id="author-reference-size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label><label>Report even rows<input id="author-report-even" type="color"></label><label>Report odd rows<input id="author-report-odd" type="color"></label>');
+    overlay.addEventListener("click", (event) => { if (event.target === overlay || event.target.closest("[data-close-settings]")) overlay.remove(); });
+    const form = overlay.querySelector("form");
+    form.addEventListener("submit", (event) => { event.preventDefault(); completeCombine(records, form); overlay.remove(); });
   }
   async function imageAvailable(source) {
     if (/^data:image\//i.test(source)) return true;
@@ -1129,6 +1202,12 @@
     $("#author-question-size").value = current.questionFontSize;
     $("#author-answer-font").value = current.answerFontFamily;
     $("#author-answer-size").value = current.answerFontSize;
+    $("#author-feedback-font").value = current.feedbackFontFamily;
+    $("#author-feedback-size").value = current.feedbackFontSize;
+    $("#author-reference-font").value = current.referenceFontFamily;
+    $("#author-reference-size").value = current.referenceFontSize;
+    $("#author-report-even").value = current.reportEvenColor;
+    $("#author-report-odd").value = current.reportOddColor;
     overlay.addEventListener("click", (event) => { if (event.target === overlay || event.target.closest("[data-close-settings]")) overlay.remove(); });
     overlay.querySelector("form").addEventListener("submit", (event) => {
       event.preventDefault();
@@ -1136,7 +1215,7 @@
         let profileId = $("#author-profile-select").value;
         const newName = $("#new-author-profile").value.trim();
         if (newName) profileId = FlashTest.createProfile("author", newName).id;
-        FlashTest.savePreferences("author", { theme: $("#author-theme").value, questionFontFamily: $("#author-question-font").value, questionFontSize: $("#author-question-size").value, answerFontFamily: $("#author-answer-font").value, answerFontSize: $("#author-answer-size").value });
+        FlashTest.savePreferences("author", { theme: $("#author-theme").value, questionFontFamily: $("#author-question-font").value, questionFontSize: $("#author-question-size").value, answerFontFamily: $("#author-answer-font").value, answerFontSize: $("#author-answer-size").value, feedbackFontFamily: $("#author-feedback-font").value, feedbackFontSize: $("#author-feedback-size").value, referenceFontFamily: $("#author-reference-font").value, referenceFontSize: $("#author-reference-size").value, reportEvenColor: $("#author-report-even").value, reportOddColor: $("#author-report-odd").value });
         FlashTest.applyPreferences("author");
         if (profileId !== authorProfileId) { save(); FlashTest.setActiveProfile("author", profileId); location.reload(); return; }
         overlay.remove();
@@ -1144,5 +1223,5 @@
     });
   }
   $("#open-author-settings").addEventListener("click", openAuthorSettings);
-  load(); state.test.allowedAttempts ??= 1; state.test.allowResume ??= false; state.test.infoCard ??= ""; state.imageLibrary ??= {}; state.levelSettings ??= {}; state.savedFilters ??= []; state.testCatalog ??= []; state.activeTestId ??= FlashTest.id("workspace"); state.builder = { ...resetBuilder(), ...state.builder }; syncActiveTestRecord(); save(); syncTestInputs(); render(); setAuthorTab(activeAuthorTab); FlashTest.applyPreferences("author"); FlashTest.enableImageLightbox(); if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  load(); state.test.allowedAttempts ??= 1; state.test.allowResume ??= false; state.test.infoCard ??= ""; state.imageLibrary ??= {}; state.imageGroups ??= {}; state.levelSettings ??= {}; state.savedFilters ??= []; state.testCatalog ??= []; state.activeTestId ??= FlashTest.id("workspace"); state.builder = { ...resetBuilder(), ...state.builder }; syncActiveTestRecord(); save(); syncTestInputs(); render(); setAuthorTab(activeAuthorTab); FlashTest.applyPreferences("author"); FlashTest.enableImageLightbox(); FlashTest.registerPwa("sw.js");
 })();

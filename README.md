@@ -1,6 +1,6 @@
 # FlashTest
 
-FlashTest is a static, browser-based assessment system for creating multiple-choice tests, issuing protected packages to named students, and grading returned result codes. It has no server, build step, or account system.
+FlashTest is a static, browser-based system for creating multiple-choice tests, issuing protected packages to named students, and grading returned result codes. It has no server or build step.
 
 - [Author workspace](author/): author tests, manage classes, issue packages, and grade results.
 - [Student app](student/): unlock an instructor-issued package, take the test, and return a completion code.
@@ -29,7 +29,7 @@ The Author workspace has four tabs. Every saved local test has its own questions
 
 ### Test Management and Portability
 
-Use **Test management** to keep multiple authored tests in this browser. Duplicate a test to make an editable copy without issued assignments or results. Select two or more tests and use **Combine selected tests** to create a new authored workspace containing their unique questions, level settings, and image libraries; class, assignment, and grade data are never combined. Same-named but different local images are renamed safely in the combined test.
+Use **Test management** to keep multiple authored tests in this browser. Duplicate a test to make an editable copy without assignments or results. Select two or more tests and use **Combine selected tests** to create a new authored workspace. The review lets you choose duplicate-question, same-name-image, and level-color conflict handling. Class, assignment, and grade data are never combined.
 
 - **FlashTest Authored Test** export is one self-contained JSON file. It includes test settings, questions, the information card, level settings, saved filters, and the complete local image library. Images are stored as embedded data URLs, so they do not need to accompany the JSON as separate files.
 - It intentionally excludes roster entries, student packages, passwords, results, grades, and reports. Importing it creates a new local test workspace.
@@ -62,7 +62,7 @@ Selected questions can be assigned a level or removed in bulk, exported, package
 
 Question, answer, reference, and information-card fields support `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `__underline__`, line breaks, HTTPS image URLs, Base64 `data:image/...` URLs, Markdown images, and local-image references such as `[LOCAL:diagram.png]`.
 
-Add local images to the image library, then insert their reference into the focused authoring field. Use **Import image-library ZIP** and **Download image-library ZIP** to move image collections separately from decks. Local images are stored in this browser and included in authored-test exports, author backups, FlashQuiz bundle exports, and encrypted student packages. Click rendered images to open a full-screen lightbox. The missing-image filter checks HTTPS and local-library images at authoring time.
+Add local images to the image library, then insert their reference into the focused authoring field. Assign uploads to a named group and download a chosen group or the complete library as a ZIP. ZIP imports use the manifest group name, or the ZIP filename when no group is declared. Imports report manifest files that are missing or unlisted. Local images are included in authored-test exports, author backups, FlashQuiz bundle exports, and encrypted student packages. Click rendered images to open a lightbox with zoom controls, mouse-wheel/pinch zoom, and drag-to-pan.
 
 ## Importing and Exporting
 
@@ -124,11 +124,13 @@ Removing a roster entry with an issued package or result requires confirmation a
 
 ## Storage and Limits
 
-Author data is stored only in this browser's `localStorage`. Back up before clearing browser data or moving to another device. Student attempt records and optional resume snapshots are also browser-local.
+Author data is stored only in this browser's `localStorage`; back up before clearing browser data or moving to another device. Student attempt records and optional resume snapshots are also browser-local.
 
-Both apps provide local named profiles and separate appearance preferences for light/dark theme, question/answer font family, and question/answer size. Author profiles keep separate local test workspaces; student profiles keep separate resume snapshots. Profiles are local browser organization, not authentication, and they do not transfer data between devices.
+Both apps provide local named profiles plus role-level appearance preferences for light/dark theme and question, answer, feedback, and reference font family/size; the Author app also has report-row colors. Author profiles keep separate local test workspaces; student profiles keep separate resume snapshots. Profiles are local organization, not authentication, and do not transfer between devices.
 
-Author and Student are separately installable Progressive Web Apps. Install the Author app from `/author/` and the Student app from `/student/`; each has its own manifest and service-worker scope. FlashTest remains assessment-focused rather than a full FlashQuiz clone: it does not provide FlashQuiz flashcard mode or learner-oriented retry-incorrect rounds. Its additional assessment features are separate author/student apps, named rosters, encrypted student packages, result matching and regrading, grade exports, and assignment-scoped reports.
+Author and Student are separately installable Progressive Web Apps. Install the Author app from `/author/` and the Student app from `/student/`; each has its own manifest and service-worker scope. Installed apps show an **Update available** refresh control when a newer version is ready.
+
+FlashTest remains assessment-focused rather than a full FlashQuiz clone: it does not provide FlashQuiz flashcard mode or learner-oriented retry-incorrect rounds. Its assessment features include separate author/student apps, named rosters, encrypted student packages, result matching and regrading, grade exports, and assignment-scoped reports.
 
 Browser-only encryption and local controls prevent casual package inspection, but cannot reliably prevent answer extraction after unlock, identity fraud, timer manipulation, modified result codes, or cross-device retakes. Use a server-side assessment system when those controls are required.
 

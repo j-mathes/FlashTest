@@ -103,7 +103,9 @@
     overlay.className = "settings-overlay";
     overlay.innerHTML = `<form class="settings-dialog"><div class="settings-heading"><h2>Student preferences</h2><button class="icon-button" type="button" data-close-settings aria-label="Close preferences">×</button></div><label>Profile<select id="student-profile-select">${FlashTest.profiles("student").map((profile) => `<option value="${profile.id}" ${profile.id === active.id ? "selected" : ""}>${profile.name}</option>`).join("")}</select></label><label>New profile<input id="new-student-profile" placeholder="Profile name"></label><div class="field-grid"><label>Theme<select id="student-theme"><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Question font<select id="student-question-font"><option value="serif">Serif</option><option value="sans">Sans serif</option><option value="mono">Monospace</option></select></label><label>Question size<select id="student-question-size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label><label>Answer font<select id="student-answer-font"><option value="serif">Serif</option><option value="sans">Sans serif</option><option value="mono">Monospace</option></select></label><label>Answer size<select id="student-answer-size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label></div><div class="actions"><button class="button" type="submit">Save preferences</button></div></form>`;
     document.body.appendChild(overlay);
+    overlay.querySelector(".field-grid").insertAdjacentHTML("beforeend", '<label>Feedback font<select id="student-feedback-font"><option value="serif">Serif</option><option value="sans">Sans serif</option><option value="mono">Monospace</option></select></label><label>Feedback size<select id="student-feedback-size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label><label>Reference font<select id="student-reference-font"><option value="serif">Serif</option><option value="sans">Sans serif</option><option value="mono">Monospace</option></select></label><label>Reference size<select id="student-reference-size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label>');
     $("#student-theme").value = current.theme; $("#student-question-font").value = current.questionFontFamily; $("#student-question-size").value = current.questionFontSize; $("#student-answer-font").value = current.answerFontFamily; $("#student-answer-size").value = current.answerFontSize;
+    $("#student-feedback-font").value = current.feedbackFontFamily; $("#student-feedback-size").value = current.feedbackFontSize; $("#student-reference-font").value = current.referenceFontFamily; $("#student-reference-size").value = current.referenceFontSize;
     overlay.addEventListener("click", (event) => { if (event.target === overlay || event.target.closest("[data-close-settings]")) overlay.remove(); });
     overlay.querySelector("form").addEventListener("submit", (event) => {
       event.preventDefault();
@@ -111,7 +113,7 @@
         let profileId = $("#student-profile-select").value;
         const newName = $("#new-student-profile").value.trim();
         if (newName) profileId = FlashTest.createProfile("student", newName).id;
-        FlashTest.savePreferences("student", { theme: $("#student-theme").value, questionFontFamily: $("#student-question-font").value, questionFontSize: $("#student-question-size").value, answerFontFamily: $("#student-answer-font").value, answerFontSize: $("#student-answer-size").value });
+        FlashTest.savePreferences("student", { theme: $("#student-theme").value, questionFontFamily: $("#student-question-font").value, questionFontSize: $("#student-question-size").value, answerFontFamily: $("#student-answer-font").value, answerFontSize: $("#student-answer-size").value, feedbackFontFamily: $("#student-feedback-font").value, feedbackFontSize: $("#student-feedback-size").value, referenceFontFamily: $("#student-reference-font").value, referenceFontSize: $("#student-reference-size").value });
         FlashTest.applyPreferences("student");
         if (profileId !== studentProfileId) { FlashTest.setActiveProfile("student", profileId); location.reload(); return; }
         overlay.remove();
@@ -121,5 +123,5 @@
   $("#open-student-settings").addEventListener("click", openStudentSettings);
   FlashTest.applyPreferences("student");
   FlashTest.enableImageLightbox();
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  FlashTest.registerPwa("sw.js");
 })();

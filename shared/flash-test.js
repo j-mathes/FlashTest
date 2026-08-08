@@ -117,7 +117,7 @@ const FlashTest = (() => {
     localStorage.setItem(activeProfileKey(role), profileId);
   }
   function preferences(role) {
-    return { theme: "light", questionFontSize: "medium", questionFontFamily: "serif", answerFontSize: "medium", answerFontFamily: "serif", ...JSON.parse(localStorage.getItem(preferencesKey(role)) || "{}") };
+    return { theme: "light", questionFontSize: "medium", questionFontFamily: "serif", answerFontSize: "medium", answerFontFamily: "serif", feedbackFontSize: "medium", feedbackFontFamily: "serif", referenceFontSize: "medium", referenceFontFamily: "serif", reportEvenColor: "#fcfcfa", reportOddColor: "#f3f8f4", ...JSON.parse(localStorage.getItem(preferencesKey(role)) || "{}") };
   }
   function savePreferences(role, values) {
     const next = { ...preferences(role), ...values };
@@ -129,26 +129,101 @@ const FlashTest = (() => {
     document.documentElement.dataset.theme = values.theme;
     document.documentElement.style.setProperty("--question-font-size", { small: "1.35rem", medium: "clamp(1.55rem, 3vw, 2.2rem)", large: "clamp(1.8rem, 3.6vw, 2.7rem)" }[values.questionFontSize] || "clamp(1.55rem, 3vw, 2.2rem)");
     document.documentElement.style.setProperty("--answer-font-size", { small: ".88rem", medium: "1rem", large: "1.15rem" }[values.answerFontSize] || "1rem");
+    document.documentElement.style.setProperty("--feedback-font-size", { small: ".8rem", medium: ".92rem", large: "1.08rem" }[values.feedbackFontSize] || ".92rem");
+    document.documentElement.style.setProperty("--reference-font-size", { small: ".82rem", medium: ".94rem", large: "1.08rem" }[values.referenceFontSize] || ".94rem");
     document.documentElement.style.setProperty("--question-font-family", values.questionFontFamily === "sans" ? "system-ui, sans-serif" : values.questionFontFamily === "mono" ? "ui-monospace, Consolas, monospace" : "Georgia, 'Times New Roman', serif");
     document.documentElement.style.setProperty("--answer-font-family", values.answerFontFamily === "sans" ? "system-ui, sans-serif" : values.answerFontFamily === "mono" ? "ui-monospace, Consolas, monospace" : "Georgia, 'Times New Roman', serif");
+    document.documentElement.style.setProperty("--feedback-font-family", values.feedbackFontFamily === "sans" ? "system-ui, sans-serif" : values.feedbackFontFamily === "mono" ? "ui-monospace, Consolas, monospace" : "Georgia, 'Times New Roman', serif");
+    document.documentElement.style.setProperty("--reference-font-family", values.referenceFontFamily === "sans" ? "system-ui, sans-serif" : values.referenceFontFamily === "mono" ? "ui-monospace, Consolas, monospace" : "Georgia, 'Times New Roman', serif");
+    document.documentElement.style.setProperty("--report-even", values.reportEvenColor || "#fcfcfa");
+    document.documentElement.style.setProperty("--report-odd", values.reportOddColor || "#f3f8f4");
   }
   function enableImageLightbox() {
     if (document.querySelector("#image-lightbox")) return;
     const lightbox = document.createElement("div");
     lightbox.id = "image-lightbox";
     lightbox.className = "image-lightbox hidden";
-    lightbox.innerHTML = '<button type="button" class="image-lightbox-close" aria-label="Close enlarged image">Close</button><img alt="">';
-    const close = () => lightbox.classList.add("hidden");
+    lightbox.innerHTML = '<div class="image-lightbox-toolbar"><button type="button" data-lightbox-action="out" aria-label="Zoom out">-</button><button type="button" data-lightbox-action="reset">Reset</button><button type="button" data-lightbox-action="in" aria-label="Zoom in">+</button><button type="button" data-lightbox-action="close">Close</button></div><img alt="">';
+    const image = lightbox.querySelector("img");
+    let scale = 1;
+    let offsetX = 0;
+    let offsetY = 0;
+    let dragging = null;
+    const pointers = new Map();
+    const apply = () => { image.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`; };
+    const reset = () => { scale = 1; offsetX = 0; offsetY = 0; apply(); };
+    const close = () => { lightbox.classList.add("hidden"); reset(); };
+    const zoom = (factor, clientX = innerWidth / 2, clientY = innerHeight / 2) => {
+      const next = Math.min(5, Math.max(1, scale * factor));
+      if (next === scale) return;
+      const rect = image.getBoundingClientRect();
+      offsetX += (clientX - (rect.left + rect.width / 2)) * (1 - next / scale);
+      offsetY += (clientY - (rect.top + rect.height / 2)) * (1 - next / scale);
+      scale = next;
+      apply();
+    };
     lightbox.addEventListener("click", (event) => { if (event.target === lightbox || event.target.matches(".image-lightbox-close")) close(); });
+    lightbox.addEventListener("click", (event) => {
+      const action = event.target.dataset.lightboxAction;
+      if (action === "close") close();
+      if (action === "reset") reset();
+      if (action === "in") zoom(1.25);
+      if (action === "out") zoom(.8);
+    });
+    lightbox.addEventListener("wheel", (event) => { event.preventDefault(); zoom(event.deltaY < 0 ? 1.15 : .87, event.clientX, event.clientY); }, { passive: false });
+    lightbox.addEventListener("pointerdown", (event) => {
+      if (event.target.closest("button")) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 1) dragging = { x: event.clientX, y: event.clientY, offsetX, offsetY };
+      lightbox.setPointerCapture(event.pointerId);
+    });
+    lightbox.addEventListener("pointermove", (event) => {
+      if (!pointers.has(event.pointerId)) return;
+      const previous = pointers.get(event.pointerId);
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 1 && dragging && scale > 1) { offsetX = dragging.offsetX + event.clientX - dragging.x; offsetY = dragging.offsetY + event.clientY - dragging.y; apply(); }
+      if (pointers.size === 2) {
+        const [first, second] = [...pointers.values()];
+        const before = Math.hypot(previous.x - second.x, previous.y - second.y);
+        const after = Math.hypot(first.x - second.x, first.y - second.y);
+        if (before) zoom(after / before, event.clientX, event.clientY);
+      }
+    });
+    const release = (event) => { pointers.delete(event.pointerId); if (!pointers.size) dragging = null; };
+    lightbox.addEventListener("pointerup", release);
+    lightbox.addEventListener("pointercancel", release);
     document.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
     document.addEventListener("click", (event) => {
       const image = event.target.closest("img.zoomable-image, .builder-image-preview img");
       if (!image) return;
-      lightbox.querySelector("img").src = image.currentSrc || image.src;
-      lightbox.querySelector("img").alt = image.alt || "Enlarged image";
+      image.src = event.target.currentSrc || event.target.src;
+      image.alt = event.target.alt || "Enlarged image";
+      reset();
       lightbox.classList.remove("hidden");
     });
     document.body.appendChild(lightbox);
+  }
+  function registerPwa(scriptUrl) {
+    if (!("serviceWorker" in navigator)) return;
+    let reloading = false;
+    const showUpdate = (registration) => {
+      if (document.querySelector("#pwa-update")) return;
+      const button = document.createElement("button");
+      button.id = "pwa-update";
+      button.className = "pwa-update";
+      button.type = "button";
+      button.textContent = "Update available - refresh";
+      button.addEventListener("click", () => registration.waiting?.postMessage({ type: "SKIP_WAITING" }));
+      document.body.appendChild(button);
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading) { reloading = true; location.reload(); } });
+    navigator.serviceWorker.register(scriptUrl).then((registration) => {
+      if (registration.waiting && navigator.serviceWorker.controller) showUpdate(registration);
+      registration.addEventListener("updatefound", () => {
+        const worker = registration.installing;
+        worker?.addEventListener("statechange", () => { if (worker.state === "installed" && navigator.serviceWorker.controller) showUpdate(registration); });
+      });
+    }).catch(() => {});
   }
 
   async function derivePackageKey(password, salt) {
@@ -346,5 +421,5 @@ const FlashTest = (() => {
   }
 
   function resultCode(result) { return `-----BEGIN FLASHTEST RESULT-----\nFT1:${encode(result)}\n-----END FLASHTEST RESULT-----`; }
-  return { activeProfile, applyPreferences, createProfile, csvText, download, downloadBlob, downloadXlsx, enableImageLightbox, id, imageSources, inlineMarkdown, localImageSource, preferences, resolveLocalImages, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importFlashQuizDeckRows, importRosterCsv, importRosterRows, createResult, parseResultCode, resultCode, savePreferences, setActiveProfile, profiles, encoder, decoder };
+  return { activeProfile, applyPreferences, createProfile, csvText, download, downloadBlob, downloadXlsx, enableImageLightbox, id, imageSources, inlineMarkdown, localImageSource, preferences, registerPwa, resolveLocalImages, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importFlashQuizDeckRows, importRosterCsv, importRosterRows, createResult, parseResultCode, resultCode, savePreferences, setActiveProfile, profiles, encoder, decoder };
 })();
