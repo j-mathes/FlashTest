@@ -6,6 +6,14 @@
 
   function save() { localStorage.setItem("flashtest_author_v1", JSON.stringify(state)); }
   function load() { const stored = localStorage.getItem("flashtest_author_v1"); if (stored) Object.assign(state, JSON.parse(stored)); }
+  async function importRows(file) {
+    if (!/\.xlsx?$/i.test(file.name)) return null;
+    if (!globalThis.XLSX) throw new Error("XLSX import requires the SheetJS library. Connect to the internet and reload the Author app.");
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+    if (!firstSheet) throw new Error("The workbook does not contain a worksheet.");
+    return XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
+  }
   function assignmentFor(studentId) { return state.assignments.find((assignment) => assignment.studentId === studentId); }
   function attemptNumber(result) { return Number(result.attemptNumber) || 1; }
   function resultFor(assignmentId) {
@@ -98,7 +106,8 @@
     const file = event.target.files[0];
     if (!file) return;
     try {
-      const importedDeck = FlashTest.importFlashQuizDeck(await file.text());
+      const rows = await importRows(file);
+      const importedDeck = rows ? FlashTest.importFlashQuizDeckRows(rows) : FlashTest.importFlashQuizDeck(await file.text());
       state.test.questions = importedDeck.questions;
       state.test.infoCard = importedDeck.infoCard;
       state.assignments = [];
@@ -239,7 +248,9 @@
     const file = event.target.files[0];
     if (!file) return;
     try {
-      const { added, skipped } = addRosterStudents(FlashTest.importRosterCsv(await file.text()));
+      const rows = await importRows(file);
+      const students = rows ? FlashTest.importRosterRows(rows) : FlashTest.importRosterCsv(await file.text());
+      const { added, skipped } = addRosterStudents(students);
       if (!added) throw new Error("Every entry in this roster is already present.");
       save();
       render();

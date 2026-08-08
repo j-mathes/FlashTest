@@ -169,8 +169,12 @@ const FlashTest = (() => {
   }
 
   function importRosterCsv(text) {
-    const rows = parseCsv(text);
-    if (!rows.length) throw new Error("The roster CSV file is empty.");
+    return importRosterRows(parseCsv(text));
+  }
+
+  function importRosterRows(rows) {
+    if (!rows.length) throw new Error("The roster file is empty.");
+    rows = rows.map((row) => row.map((value) => String(value ?? "")));
     const headers = rows[0].map((value) => value.trim().toLowerCase());
     const nameIndex = headers.findIndex((value) => value === "name" || value === "student name" || value === "full name");
     const emailIndex = headers.findIndex((value) => value === "email" || value === "email address" || value === "student email");
@@ -186,8 +190,12 @@ const FlashTest = (() => {
   }
 
   function importFlashQuizDeck(text) {
-    const rows = parseCsv(text);
-    if (!rows.length) throw new Error("The CSV file is empty.");
+    return importFlashQuizDeckRows(parseCsv(text));
+  }
+
+  function importFlashQuizDeckRows(rows) {
+    if (!rows.length) throw new Error("The deck file is empty.");
+    rows = rows.map((row) => row.map((value) => String(value ?? "")));
     const hasInfoCard = rows[0][0]?.trim().toUpperCase() === "[INFO_CARD]";
     const infoCard = hasInfoCard ? rows[0].slice(1).filter((value) => value.trim()).join("\n").trim() : "";
     const usableRows = hasInfoCard ? rows.slice(1) : rows;
@@ -218,7 +226,7 @@ const FlashTest = (() => {
         reference: referenceIndex >= 0 ? row[referenceIndex]?.trim() || "" : ""
       });
     }
-    if (!questions.length) throw new Error("No valid multiple-choice questions were found in this CSV.");
+    if (!questions.length) throw new Error("No valid multiple-choice questions were found in this deck file.");
     return { questions, infoCard };
   }
 
@@ -253,5 +261,5 @@ const FlashTest = (() => {
   }
 
   function resultCode(result) { return `-----BEGIN FLASHTEST RESULT-----\nFT1:${encode(result)}\n-----END FLASHTEST RESULT-----`; }
-  return { csvText, download, downloadXlsx, id, imageSources, inlineMarkdown, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importRosterCsv, createResult, parseResultCode, resultCode, encoder, decoder };
+  return { csvText, download, downloadXlsx, id, imageSources, inlineMarkdown, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importFlashQuizDeckRows, importRosterCsv, importRosterRows, createResult, parseResultCode, resultCode, encoder, decoder };
 })();
