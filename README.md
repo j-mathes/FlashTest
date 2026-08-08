@@ -18,7 +18,7 @@ Both applications are static files and work on GitHub Pages without a server or 
 
 Send the package and its password through separate channels where practical. Keep the tracking CSV private: it contains each student's generated password and assignment ID.
 
-> **Current workflow note:** generating packages again replaces the active assignment records for the current test. Download the tracking CSV and import all expected result codes before regenerating packages. Do not remove a roster entry after issuing its package: the author app needs that entry to match and grade the student's returned code.
+> **Assignment safeguard:** regenerating packages requires confirmation and automatically downloads a private author backup before replacing active assignment records. Removing a roster entry with an issued package or result also requires confirmation and creates a backup. Keep those backups private: they contain student data and generated passwords. An old result code can be graded only after restoring the backup that contains its original assignment and roster record.
 
 Test title, time limit, allowed attempts, pre-test information card, questions, and feedback policy are copied into a package when it is generated. Changing those settings later does not modify packages already sent to students.
 

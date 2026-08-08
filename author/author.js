@@ -22,6 +22,8 @@
       data: { test: state.test, imageLibrary: state.imageLibrary, levelSettings: state.levelSettings, savedFilters: state.savedFilters, roster: state.roster, assignments: state.assignments, results: state.results }
     };
   }
+  function backupFilename() { return `${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-author-backup.json`; }
+  function downloadAuthorBackup() { FlashTest.download(backupFilename(), JSON.stringify(authorBackup(), null, 2)); }
   function restoreAuthorBackup(backup) {
     if (backup?.format !== "FlashTest Author Backup" || backup.version !== 1) throw new Error("This is not a supported FlashTest author backup.");
     const data = backup.data;
@@ -202,7 +204,7 @@
 
   $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.feedback = $("#test-feedback").value; state.test.infoCard = $("#test-info-card").value.trim(); save(); show("#test-status", "Test settings saved in this browser."); });
   $("#download-backup").addEventListener("click", () => {
-    FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-author-backup.json`, JSON.stringify(authorBackup(), null, 2));
+    downloadAuthorBackup();
     show("#backup-status", "Private author backup downloaded. It includes assignment passwords and imported results.");
   });
   $("#import-backup").addEventListener("change", async (event) => {
@@ -534,10 +536,34 @@
       show("#roster-status", "Roster status XLSX downloaded.");
     } catch (error) { show("#roster-status", escapeHtml(error.message), "error"); }
   });
-  $("#roster").addEventListener("click", (event) => { const id = event.target.dataset.removeStudent; if (id) { state.roster = state.roster.filter((student) => student.id !== id); save(); render(); } });
+  $("#roster").addEventListener("click", (event) => {
+    const id = event.target.dataset.removeStudent;
+    if (!id) return;
+    const student = state.roster.find((item) => item.id === id);
+    const assignment = assignmentFor(id);
+    if (assignment) {
+      const resultCount = state.results.filter((result) => result.assignmentId === assignment.assignmentId).length;
+      const resultLabel = resultCount ? ` and ${resultCount} imported result${resultCount === 1 ? "" : "s"}` : "";
+      if (!confirm(`Remove ${student.name}? This student has an issued package${resultLabel}. Future result codes for this assignment can no longer be matched. A private author backup will download first.`)) return;
+      downloadAuthorBackup();
+    }
+    state.roster = state.roster.filter((item) => item.id !== id);
+    save();
+    render();
+    show("#roster-status", assignment ? "Student removed after downloading a private author backup." : "Student removed from the roster.");
+  });
   function packageFilename(student) { return `${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${student.email.replace(/[^a-z0-9]+/gi, "-")}.ftest`; }
+  function confirmAssignmentReplacement() {
+    if (!state.assignments.length) return true;
+    const resultCount = state.results.length;
+    const resultLabel = resultCount ? ` and retain ${resultCount} imported result${resultCount === 1 ? "" : "s"}` : "";
+    if (!confirm(`Generate a new package set for ${state.roster.length} student${state.roster.length === 1 ? "" : "s"}? This replaces ${state.assignments.length} active assignment${state.assignments.length === 1 ? "" : "s"}${resultLabel}. Old unreturned codes will not be gradeable unless you restore the backup that will download now.`)) return false;
+    downloadAuthorBackup();
+    return true;
+  }
   async function generatePackages(questions, addPackage) {
     if (!questions.length || !state.roster.length) return show("#package-status", "Add at least one question and one student first.", "error");
+    if (!confirmAssignmentReplacement()) return 0;
     try {
       const assignments = [];
       for (const student of state.roster) {
