@@ -7,7 +7,12 @@
   function save() { localStorage.setItem("flashtest_author_v1", JSON.stringify(state)); }
   function load() { const stored = localStorage.getItem("flashtest_author_v1"); if (stored) Object.assign(state, JSON.parse(stored)); }
   function assignmentFor(studentId) { return state.assignments.find((assignment) => assignment.studentId === studentId); }
-  function resultFor(assignmentId) { return state.results.find((result) => result.assignmentId === assignmentId); }
+  function attemptNumber(result) { return Number(result.attemptNumber) || 1; }
+  function resultFor(assignmentId) {
+    return state.results
+      .filter((result) => result.assignmentId === assignmentId)
+      .sort((left, right) => attemptNumber(right) - attemptNumber(left) || String(right.submittedAt).localeCompare(String(left.submittedAt)))[0];
+  }
   function addRosterStudents(entries) {
     let added = 0;
     let skipped = 0;
@@ -26,9 +31,10 @@
       const status = result ? `Submitted · ${result.score}%` : assignment ? "Issued" : "Not issued";
       return `<div class="roster-row"><div><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(student.email)} · ${status}</span></div><button class="icon-button" data-remove-student="${student.id}" aria-label="Remove student">×</button></div>`;
     }).join("") : '<div class="empty">No students added yet.</div>';
-    $("#results").innerHTML = state.results.length ? state.results.map((result) => `<div class="result-row"><div><strong>${escapeHtml(result.student.name)}: ${result.score}%</strong><span>${escapeHtml(result.student.email)} · ${result.correct}/${result.total} correct</span></div></div>`).join("") : '<div class="empty">No submitted results yet.</div>';
+    $("#results").innerHTML = state.results.length ? state.results.map((result) => `<div class="result-row"><div><strong>${escapeHtml(result.student.name)}: ${result.score}%</strong><span>${escapeHtml(result.student.email)} · attempt ${attemptNumber(result)} · ${result.correct}/${result.total} correct</span></div></div>`).join("") : '<div class="empty">No submitted results yet.</div>';
     $("#download-tracking").disabled = !state.assignments.length;
     $("#download-roster").disabled = !state.roster.length;
+    $("#download-grades").disabled = !state.results.length;
   }
 
   $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.feedback = $("#test-feedback").value; save(); show("#test-status", "Test settings saved in this browser."); });
@@ -149,6 +155,16 @@
     FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-assignment-tracking.csv`, FlashTest.csvText(rows), "text/csv");
     show("#package-status", "Author-only assignment tracking CSV downloaded. Do not distribute it to students.");
   });
+  $("#download-grades").addEventListener("click", () => {
+    const rows = [["Student Name", "Student Email", "Test", "Assignment ID", "Latest Attempt", "Score", "Correct", "Total", "Submitted At", "Status"]];
+    for (const student of state.roster) {
+      const assignment = assignmentFor(student.id);
+      const result = assignment && resultFor(assignment.assignmentId);
+      rows.push([student.name, student.email, state.test.title, assignment?.assignmentId || "", result ? attemptNumber(result) : "", result ? `${result.score}%` : "", result?.correct ?? "", result?.total ?? "", result?.submittedAt || "", result ? "Submitted" : assignment ? "Issued" : "Not issued"]);
+    }
+    FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-final-grades.csv`, FlashTest.csvText(rows), "text/csv");
+    show("#result-status", "Final grades CSV downloaded. It uses each student's latest accepted attempt.");
+  });
   $("#import-result").addEventListener("click", () => {
     try {
       const result = FlashTest.parseResultCode($("#result-code").value.trim());
@@ -158,14 +174,18 @@
       if (!student || result.student.id !== student.id || result.student.name !== student.name || result.student.email !== student.email) {
         throw new Error("This result's student identity does not match the roster assignment.");
       }
-      if (state.results.some((item) => item.assignmentId === result.assignmentId)) throw new Error("A result has already been imported for this assignment.");
+      if (state.results.some((item) => item.resultId === result.resultId)) throw new Error("This result has already been imported.");
+      const submittedAttempt = attemptNumber(result);
+      const allowedAttempts = assignment.allowedAttempts ?? state.test.allowedAttempts;
+      if (submittedAttempt < 1 || (allowedAttempts && submittedAttempt > allowedAttempts)) throw new Error("This result's attempt number is outside the allowed range for its assignment.");
+      if (state.results.some((item) => item.assignmentId === result.assignmentId && attemptNumber(item) === submittedAttempt)) throw new Error("A result for this attempt has already been imported.");
       const answerMap = new Map(result.answers.map((answer) => [answer.questionId, answer.choice]));
       const correct = state.test.questions.filter((question) => answerMap.get(question.id) === question.correctAnswer).length;
       const graded = { ...result, score: Math.round((correct / state.test.questions.length) * 100), correct, total: state.test.questions.length };
       state.results.push(graded);
       save();
       render();
-      show("#result-status", `Accepted and regraded ${escapeHtml(result.student.name)}'s result: ${graded.score}%.`);
+      show("#result-status", `Accepted and regraded ${escapeHtml(result.student.name)}'s attempt ${submittedAttempt}: ${graded.score}%.`);
     } catch (error) {
       show("#result-status", escapeHtml(error.message), "error");
     }

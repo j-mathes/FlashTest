@@ -14,7 +14,7 @@ Both applications are static files and work on GitHub Pages without a server or 
 3. Add roster entries individually or import a CSV roster. Existing emails are skipped, so imports safely merge into an existing roster without altering issued assignments.
 4. Generate protected student packages. FlashTest creates one AES-GCM-encrypted `.ftest` file and a unique password for each roster entry, then makes an author-only tracking CSV available for download.
 5. The student opens only the Student app, loads their package, enters the separately supplied password, completes the test, and sends the complete delimited result block to the instructor.
-6. The instructor pastes the code into the Author app. It is accepted only when the package assignment, test, and student identity match that browser's author record, then it is regraded from the original test answer key.
+6. The instructor pastes the code into the Author app. It is accepted only when the package assignment, test, student identity, and attempt number match that browser's author record, then it is regraded from the original test answer key and added to the gradebook.
 
 Send the package and its password through separate channels where practical. Keep the tracking CSV private: it contains each student's generated password and assignment ID.
 
@@ -50,7 +50,9 @@ The author selects one feedback policy for each test. Feedback appears only afte
 
 ## Attempt Limits
 
-The Author app packages the selected allowed-attempt limit with each student assignment. `1` is the initial default; use `0` for no local limit. Before starting, the Student app reports the next attempt number and disables the test after all allowed attempts have been completed in that browser. Every result code includes its attempt number.
+The Author app packages the selected allowed-attempt limit with each student assignment. `1` is the initial default; use `0` for no local limit. Before starting, the Student app reports the next attempt number and disables the test after all allowed attempts have been completed in that browser. Every result code includes its attempt number. The Author app accepts one result per attempt, keeps every accepted attempt in Result intake, and uses the latest accepted attempt in roster status and final-grade exports.
+
+“Latest” means the highest attempt number, not the highest score. If two accepted results have the same attempt number, the later submission timestamp is used for roster and gradebook display.
 
 This is a local browser control only. Clearing browser storage or using another browser/device can bypass it; use a server-side validation service when reliable cross-device attempt enforcement is required.
 
@@ -74,6 +76,8 @@ The Author app imports a CSV with a header row containing `Name` and `Email` (al
 
 Use **Download roster CSV** to export student name, email, assignment status (`Not issued`, `Issued`, or `Submitted`), and any submitted score. This is separate from the password-bearing assignment tracking CSV.
 
+After at least one result is imported, use **Download final grades CSV** for the full roster. It includes assignment IDs, the latest accepted attempt, score, correct/total counts, submission time, and status. It does not include generated passwords. This export is a gradebook snapshot, while Result intake retains the attempt-level audit list.
+
 ## Package Boundary
 
 The student receives a version 2 `FlashTest Encrypted Student Assignment` package. Its visible file contents contain only encryption metadata and ciphertext; the inner `FlashTest Student Assignment` is available only after password unlock. The Author app does not import either assignment format: it only creates assignments and accepts `FlashTest Student Result` codes. This keeps the standard application workflow separate and ensures a result code is useful only alongside the author-held test, roster, and assignment records.
@@ -92,7 +96,7 @@ Author tests, rosters, assignment records, passwords, and imported results are s
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests, FlashQuiz CSV deck import, no-record author previews of a complete test or a single question, configurable time and local attempt limits, manual and CSV roster import, roster status CSV export, generated per-student AES-GCM-encrypted packages and passwords, author-only password-tracking CSV export, randomized student question order, timed test sessions, delimited result codes, and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, XLSX roster import/export, multi-device author records, rich media, reports, or charts.
+The first implemented slice supports hand-authored multiple-choice tests, FlashQuiz CSV deck import, no-record author previews of a complete test or a single question, configurable time and local attempt limits, manual and CSV roster import, roster status and final-grade CSV exports, generated per-student AES-GCM-encrypted packages and passwords, author-only password-tracking CSV export, randomized student question order, timed test sessions, delimited result codes, and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, XLSX roster import/export, multi-device author records, rich media, reports, or charts.
 
 ## License
 
