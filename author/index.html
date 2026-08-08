@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#14342e">
+    <title>FlashTest Author</title>
+    <link rel="stylesheet" href="../styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-header"><a class="brand" href="../">FlashTest <small>Author workspace</small></a><nav><a href="../student/">Student app</a></nav></header>
+      <main class="layout">
+        <div class="page-intro"><div><p class="section-label">Initial authoring workflow</p><h1>Build, assign, review.</h1></div><p>Package a multiple-choice test for named students, then paste their completion code here to calculate results from your original test record.</p></div>
+        <div class="notice">Student assignment packages are intentionally not supported as author imports. This workspace only creates assignments and accepts <strong>student result codes</strong> that match an author-held test and roster assignment.</div>
+        <div class="workspace" style="margin-top:22px">
+          <div class="stack">
+            <section class="panel"><h2>Test details</h2><p>Start with a small multiple-choice assessment. FlashQuiz deck import and rich content packaging are the next implementation layer.</p>
+              <div class="field-grid"><label>Test title<input id="test-title" value="Sample knowledge check"></label><label>Time limit in minutes <input id="test-time" type="number" min="0" value="20"></label></div>
+              <label style="margin-top:14px">Feedback after submission<select id="test-feedback"><option value="score">Overall score only</option><option value="correctness">Question correctness</option><option value="answers">Correct answers and references</option><option value="none">No feedback</option></select></label>
+              <div class="actions"><button class="button" id="save-test">Save test</button></div><div id="test-status"></div>
+            </section>
+            <section class="panel"><h2>Add question</h2><div class="field-grid"><label class="field-full">Question<textarea id="question-text" placeholder="Enter the question"></textarea></label><label>Correct answer<input id="correct-answer" placeholder="Correct answer"></label><label>Wrong answer<input id="wrong-answer-1" placeholder="Wrong answer"></label><label>Wrong answer<input id="wrong-answer-2" placeholder="Wrong answer"></label><label>Wrong answer<input id="wrong-answer-3" placeholder="Wrong answer"></label></div><div class="actions"><button class="button" id="add-question">Add question</button></div><div id="questions" class="question-list"></div></section>
+            <section class="panel"><h2>Result intake</h2><p>Paste a student completion code. FlashTest matches its assignment to your local roster and recalculates the score from this test's answer key.</p><label>Student result code<textarea id="result-code" placeholder="FT1:..."></textarea></label><div class="actions"><button class="button" id="import-result">Import and grade</button></div><div id="result-status"></div><div id="results" class="result-list"></div></section>
+          </div>
+          <aside class="stack"><section class="panel"><h2>Roster</h2><p>Add each recipient before generating their individual assignment.</p><label>Name<input id="student-name" placeholder="Student name"></label><label style="margin-top:12px">Email<input id="student-email" type="email" placeholder="student@example.com"></label><div class="actions"><button class="button secondary" id="add-student">Add student</button></div><div id="roster" class="roster-list"></div></section><section class="panel"><h2>Assignments</h2><p>Downloads one student-only package per roster entry. The author record stays in this browser.</p><div class="actions"><button class="button warning" id="generate-packages">Generate packages</button></div><div id="package-status"></div></section></aside>
+        </div>
+      </main>
+    </div>
+    <script src="../shared/flash-test.js"></script><script src="author.js"></script>
+  </body>
+</html>
