@@ -1,5 +1,5 @@
 (() => {
-  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", infoCard: "", questions: [] }, roster: [], assignments: [], results: [], preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } };
+  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [], preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } };
   const $ = (selector) => document.querySelector(selector);
   const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
   const show = (selector, message, kind = "ok") => { $(selector).innerHTML = `<div class="status ${kind}">${message}</div>`; };
@@ -19,7 +19,7 @@
       format: "FlashTest Author Backup",
       version: 1,
       exportedAt: new Date().toISOString(),
-      data: { test: state.test, roster: state.roster, assignments: state.assignments, results: state.results }
+      data: { test: state.test, imageLibrary: state.imageLibrary, levelSettings: state.levelSettings, savedFilters: state.savedFilters, roster: state.roster, assignments: state.assignments, results: state.results }
     };
   }
   function restoreAuthorBackup(backup) {
@@ -28,7 +28,7 @@
     if (!data?.test || !Array.isArray(data.test.questions) || !Array.isArray(data.roster) || !Array.isArray(data.assignments) || !Array.isArray(data.results)) {
       throw new Error("This author backup is missing required workspace data.");
     }
-    Object.assign(state, { test: data.test, roster: data.roster, assignments: data.assignments, results: data.results, preview: { questions: [], index: 0 }, builder: resetBuilder() });
+    Object.assign(state, { test: data.test, imageLibrary: data.imageLibrary || {}, levelSettings: data.levelSettings || {}, savedFilters: data.savedFilters || [], roster: data.roster, assignments: data.assignments, results: data.results, preview: { questions: [], index: 0 }, builder: resetBuilder() });
     state.test.allowedAttempts ??= 1;
     state.test.infoCard ??= "";
     save();
@@ -43,19 +43,41 @@
     return XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
   }
   async function importRows(file) { return /\.xlsx?$/i.test(file.name) ? importExcelRows(await file.arrayBuffer()) : null; }
+  function imageDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("The image file could not be read."));
+      reader.readAsDataURL(blob);
+    });
+  }
+  function imageMimeType(name) {
+    const extension = name.split(".").pop().toLowerCase();
+    return { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" }[extension] || "application/octet-stream";
+  }
+  async function archiveImages(archive) {
+    const images = {};
+    const imageEntries = Object.values(archive.files).filter((entry) => !entry.dir && /\.(png|jpe?g|gif|webp|svg)$/i.test(entry.name));
+    for (const entry of imageEntries) {
+      const name = entry.name.split("/").pop();
+      images[name] = await imageDataUrl(new Blob([await entry.async("arraybuffer")], { type: imageMimeType(name) }));
+    }
+    return images;
+  }
   async function importDeck(file) {
     if (!/\.zip$/i.test(file.name)) {
       const rows = await importRows(file);
-      return rows ? FlashTest.importFlashQuizDeckRows(rows) : FlashTest.importFlashQuizDeck(await file.text());
+      return { ...(rows ? FlashTest.importFlashQuizDeckRows(rows) : FlashTest.importFlashQuizDeck(await file.text())), images: {} };
     }
     if (!globalThis.JSZip) throw new Error("Bundle ZIP import requires JSZip. Connect to the internet and reload the Author app.");
     const archive = await JSZip.loadAsync(await file.arrayBuffer());
     const deckEntry = Object.values(archive.files).find((entry) => !entry.dir && /\.(csv|xlsx|xls)$/i.test(entry.name));
     if (!deckEntry) throw new Error("This ZIP does not contain a FlashQuiz CSV or Excel deck.");
     const extension = deckEntry.name.match(/\.(csv|xlsx|xls)$/i)[1].toLowerCase();
-    return extension === "csv"
+    const deck = extension === "csv"
       ? FlashTest.importFlashQuizDeck(await deckEntry.async("text"))
       : FlashTest.importFlashQuizDeckRows(await importExcelRows(await deckEntry.async("arraybuffer")));
+    return { ...deck, images: await archiveImages(archive) };
   }
   function assignmentFor(studentId) { return state.assignments.find((assignment) => assignment.studentId === studentId); }
   function attemptNumber(result) { return Number(result.attemptNumber) || 1; }
@@ -104,6 +126,25 @@
   }
   function wrongAnswerField() { return '<div class="wrong-answer-row"><input class="wrong-answer" placeholder="Wrong answer"><button class="icon-button" type="button" data-remove-wrong-answer aria-label="Remove wrong answer">×</button></div>'; }
   function selectedIds() { return new Set(state.builder.selectedIds); }
+  function validColor(value) { return /^#[0-9a-f]{6}$/i.test(value) ? value : "#238568"; }
+  function contrastColor(color) {
+    const channels = [1, 3, 5].map((index) => parseInt(color.slice(index, index + 2), 16));
+    return (channels[0] * 299 + channels[1] * 587 + channels[2] * 114) / 1000 > 155 ? "#17231f" : "#ffffff";
+  }
+  function levelColor(level) { return validColor(state.levelSettings[level]?.color || "#238568"); }
+  function levelBadge(level) {
+    if (!level) return "";
+    const color = levelColor(level);
+    return `<span class="level-badge" style="--level-color:${color};--level-ink:${contrastColor(color)}">${escapeHtml(level)}</span>`;
+  }
+  function currentFilter() {
+    return { searchText: state.builder.searchText, levels: [...state.builder.levels], missingLevels: state.builder.missingLevels, missingImages: state.builder.missingImages };
+  }
+  function applyFilter(filter) {
+    state.builder = { ...resetBuilder(), ...filter, missingImageIds: state.builder.missingImageIds };
+    $("#question-search").value = state.builder.searchText;
+    render();
+  }
   function visibleQuestions() {
     const searchText = state.builder.searchText.toLowerCase();
     const missingImageIds = new Set(state.builder.missingImageIds);
@@ -116,10 +157,12 @@
     });
   }
   function renderQuestionTools() {
-    const levels = [...new Set(state.test.questions.map((question) => question.level).filter(Boolean))].sort((left, right) => left.localeCompare(right));
+    const levels = [...new Set([...state.test.questions.map((question) => question.level), ...Object.keys(state.levelSettings)].filter(Boolean))].sort((left, right) => left.localeCompare(right));
     const selected = new Set(state.builder.levels);
     const selectedCount = selectedIds().size;
-    $("#level-filters").innerHTML = levels.length ? `<button class="filter-button ${!selected.size ? "active" : ""}" type="button" data-filter-level="">All levels</button>${levels.map((level) => `<button class="filter-button ${selected.has(level) ? "active" : ""}" type="button" data-filter-level="${escapeHtml(level)}">${escapeHtml(level)}</button>`).join("")}` : '<span class="hint">Levels appear here after they are added.</span>';
+    $("#level-filters").innerHTML = levels.length ? `<button class="filter-button ${!selected.size ? "active" : ""}" type="button" data-filter-level="">All levels</button>${levels.map((level) => `<button class="filter-button ${selected.has(level) ? "active" : ""}" type="button" data-filter-level="${escapeHtml(level)}"><span class="filter-color" style="background:${levelColor(level)}"></span>${escapeHtml(level)}</button>`).join("")}` : '<span class="hint">Levels appear here after they are added.</span>';
+    $("#level-manager").innerHTML = levels.length ? levels.map((level) => `<div class="level-manager-row"><span>${levelBadge(level)}</span><span>${state.test.questions.filter((question) => question.level === level).length} questions</span><button class="icon-button" type="button" data-remove-level="${escapeHtml(level)}" aria-label="Remove level settings">×</button></div>`).join("") : '<div class="hint">Create a level to assign its color.</div>';
+    $("#saved-filters").innerHTML = state.savedFilters.length ? state.savedFilters.map((filter) => `<div class="saved-filter-row"><button class="filter-button" type="button" data-apply-filter="${filter.id}">${escapeHtml(filter.name)}</button><button class="icon-button" type="button" data-remove-filter="${filter.id}" aria-label="Remove saved filter">×</button></div>`).join("") : '<div class="hint">Save the current question filters for later reuse.</div>';
     $("#filter-missing-levels").classList.toggle("active", state.builder.missingLevels);
     $("#filter-missing-images").classList.toggle("active", state.builder.missingImages);
     $("#selection-actions").classList.toggle("hidden", !selectedCount);
@@ -128,7 +171,7 @@
   function render() {
     const questions = visibleQuestions();
     const selected = selectedIds();
-    $("#questions").innerHTML = state.test.questions.length ? questions.length ? questions.map((question) => `<div class="question-row"><label class="select-question"><input type="checkbox" data-select-question="${question.id}" ${selected.has(question.id) ? "checked" : ""} aria-label="Select question"></label><div class="question-content"><strong>${FlashTest.inlineMarkdown(question.text)}</strong><span>${question.level ? `${escapeHtml(question.level)} · ` : ""}Correct: ${FlashTest.inlineMarkdown(question.correctAnswer)}</span></div><div><button class="icon-button" data-preview-question="${question.id}" aria-label="Preview question">◉</button><button class="icon-button" data-remove-question="${question.id}" aria-label="Remove question">×</button></div></div>`).join("") : '<div class="empty">No questions match these filters.</div>' : '<div class="empty">Add the first question to begin.</div>';
+    $("#questions").innerHTML = state.test.questions.length ? questions.length ? questions.map((question) => `<div class="question-row"><label class="select-question"><input type="checkbox" data-select-question="${question.id}" ${selected.has(question.id) ? "checked" : ""} aria-label="Select question"></label><div class="question-content"><strong>${FlashTest.inlineMarkdown(question.text, state.imageLibrary)}</strong><span>${levelBadge(question.level)}Correct: ${FlashTest.inlineMarkdown(question.correctAnswer, state.imageLibrary)}</span></div><div><button class="icon-button" data-preview-question="${question.id}" aria-label="Preview question">◉</button><button class="icon-button" data-remove-question="${question.id}" aria-label="Remove question">×</button></div></div>`).join("") : '<div class="empty">No questions match these filters.</div>' : '<div class="empty">Add the first question to begin.</div>';
     renderQuestionTools();
     $("#roster").innerHTML = state.roster.length ? state.roster.map((student) => {
       const assignment = assignmentFor(student.id);
@@ -136,7 +179,7 @@
       const status = result ? `Submitted · ${result.score}%` : assignment ? "Issued" : "Not issued";
       return `<div class="roster-row"><div><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(student.email)} · ${status}</span></div><button class="icon-button" data-remove-student="${student.id}" aria-label="Remove student">×</button></div>`;
     }).join("") : '<div class="empty">No students added yet.</div>';
-    $("#results").innerHTML = state.results.length ? state.results.map((result) => `<div class="result-row"><div><strong>${escapeHtml(result.student.name)}: ${result.score}%</strong><span>${escapeHtml(result.student.email)} · attempt ${attemptNumber(result)} · ${result.correct}/${result.total} correct</span></div><button class="button secondary report-button" data-print-report="${result.resultId}">Print report</button></div>`).join("") : '<div class="empty">No submitted results yet.</div>';
+    $("#results").innerHTML = state.results.length ? state.results.map((result) => `<div class="result-row"><div><strong>${escapeHtml(result.student.name)}: ${result.score}%</strong><span>${escapeHtml(result.student.email)} · attempt ${attemptNumber(result)} · ${result.correct}/${result.total} correct</span></div><div class="report-actions"><button class="button secondary report-button" data-download-report="${result.resultId}">Download PDF</button><button class="button secondary report-button" data-print-report="${result.resultId}">Print report</button></div></div>`).join("") : '<div class="empty">No submitted results yet.</div>';
     $("#download-tracking").disabled = !state.assignments.length;
     $("#download-tracking-xlsx").disabled = !state.assignments.length;
     $("#download-roster").disabled = !state.roster.length;
@@ -151,6 +194,9 @@
     $("#download-selected-deck-xlsx").disabled = !selected.size;
     $("#generate-shown-packages-zip").disabled = !questions.length || !state.roster.length;
     $("#generate-selected-packages-zip").disabled = !selected.size || !state.roster.length;
+    $("#download-bundle").disabled = !state.test.questions.length;
+    const imageNames = Object.keys(state.imageLibrary);
+    $("#image-library").innerHTML = imageNames.length ? imageNames.map((name) => `<div class="image-library-row"><img src="${state.imageLibrary[name]}" alt=""><span>${escapeHtml(name)}</span><button class="icon-button" type="button" data-remove-image="${escapeHtml(name)}" aria-label="Remove ${escapeHtml(name)}">×</button></div>`).join("") : '<div class="hint">No local images have been added.</div>';
     renderQuestionAnalytics();
   }
 
@@ -195,6 +241,26 @@
       show("#test-status", "FlashQuiz-compatible deck XLSX downloaded.");
     } catch (error) { show("#test-status", escapeHtml(error.message), "error"); }
   });
+  function imageExtension(dataUrl, name) {
+    if (/\.(png|jpe?g|gif|webp|svg)$/i.test(name)) return name;
+    const type = dataUrl.match(/^data:image\/([^;]+);/i)?.[1]?.replace("jpeg", "jpg") || "png";
+    return `${name}.${type}`;
+  }
+  $("#download-bundle").addEventListener("click", async () => {
+    if (!globalThis.JSZip) return show("#test-status", "Bundle export requires JSZip. Connect to the internet and reload the Author app.", "error");
+    try {
+      const archive = new JSZip();
+      const title = state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+      archive.file(`${title}-deck.csv`, FlashTest.csvText(deckRows()));
+      archive.file("manifest.txt", "FlashTest / FlashQuiz compatible local image bundle\n");
+      for (const [name, dataUrl] of Object.entries(state.imageLibrary)) {
+        const source = String(dataUrl).match(/^data:[^;]+;base64,(.+)$/i);
+        if (source) archive.file(`images/${imageExtension(dataUrl, name)}`, source[1], { base64: true });
+      }
+      FlashTest.downloadBlob(`${title}-deck-bundle.zip`, await archive.generateAsync({ type: "blob" }));
+      show("#test-status", "FlashQuiz-compatible deck bundle downloaded with its local image library.");
+    } catch (error) { show("#test-status", escapeHtml(error.message), "error"); }
+  });
   function selectedQuestions() { const ids = selectedIds(); return state.test.questions.filter((question) => ids.has(question.id)); }
   $("#download-shown-deck").addEventListener("click", () => {
     downloadDeck(visibleQuestions(), "filtered-deck", "csv");
@@ -225,6 +291,9 @@
       const importedDeck = await importDeck(file);
       state.test.questions = importedDeck.questions;
       state.test.infoCard = importedDeck.infoCard;
+      state.imageLibrary = importedDeck.images;
+      state.levelSettings = {};
+      state.savedFilters = [];
       state.assignments = [];
       state.results = [];
       state.test.title = file.name.replace(/\.csv$/i, "") || "Imported FlashQuiz test";
@@ -232,7 +301,8 @@
       $("#test-info-card").value = state.test.infoCard;
       save();
       render();
-      show("#test-status", `Imported ${importedDeck.questions.length} question${importedDeck.questions.length === 1 ? "" : "s"}${importedDeck.infoCard ? " and a pre-test information card" : ""}${/\.zip$/i.test(file.name) ? " from the bundle ZIP" : ""}. Existing assignment and result records were cleared.`);
+      const imageMessage = Object.keys(importedDeck.images).length ? ` and ${Object.keys(importedDeck.images).length} local image${Object.keys(importedDeck.images).length === 1 ? "" : "s"}` : "";
+      show("#test-status", `Imported ${importedDeck.questions.length} question${importedDeck.questions.length === 1 ? "" : "s"}${importedDeck.infoCard ? " and a pre-test information card" : ""}${imageMessage}${/\.zip$/i.test(file.name) ? " from the bundle ZIP" : ""}. Existing assignment and result records were cleared.`);
     } catch (error) {
       show("#test-status", escapeHtml(error.message), "error");
     } finally {
@@ -266,10 +336,12 @@
     $("#preview-title").textContent = state.test.title;
     $("#preview-count").textContent = `Preview question ${state.preview.index + 1} of ${state.preview.questions.length}. This does not create a student record.`;
     $("#preview-level").textContent = question.level ? `Level: ${question.level}` : "";
+    $("#preview-level").style.background = levelColor(question.level);
+    $("#preview-level").style.color = contrastColor(levelColor(question.level));
     $("#preview-level").classList.toggle("hidden", !question.level);
-    $("#preview-question").innerHTML = FlashTest.inlineMarkdown(question.text);
-    $("#preview-answers").innerHTML = shuffle([question.correctAnswer, ...question.wrongAnswers]).map((answer, index) => `<div class="answer"><span class="choice-tag">${String.fromCharCode(65 + index)}</span><span>${FlashTest.inlineMarkdown(answer)}</span></div>`).join("");
-    $("#preview-reference").innerHTML = question.reference ? FlashTest.inlineMarkdown(question.reference) : "";
+    $("#preview-question").innerHTML = FlashTest.inlineMarkdown(question.text, state.imageLibrary);
+    $("#preview-answers").innerHTML = shuffle([question.correctAnswer, ...question.wrongAnswers]).map((answer, index) => `<div class="answer"><span class="choice-tag">${String.fromCharCode(65 + index)}</span><span>${FlashTest.inlineMarkdown(answer, state.imageLibrary)}</span></div>`).join("");
+    $("#preview-reference").innerHTML = question.reference ? FlashTest.inlineMarkdown(question.reference, state.imageLibrary) : "";
     $("#preview-reference").classList.toggle("hidden", !question.reference);
     $("#preview-previous").disabled = state.preview.index === 0;
     $("#preview-next").disabled = state.preview.index === state.preview.questions.length - 1;
@@ -282,6 +354,41 @@
   }
   $("#preview-test").addEventListener("click", () => { if (!state.test.questions.length) return show("#test-status", "Add or import at least one question before previewing.", "error"); openPreview(state.test.questions); });
   $("#question-search").addEventListener("input", (event) => { state.builder.searchText = event.target.value; render(); });
+  $("#save-filter").addEventListener("click", () => {
+    const name = $("#saved-filter-name").value.trim();
+    if (!name) return show("#test-status", "Name the filter before saving it.", "error");
+    const existing = state.savedFilters.find((filter) => filter.name.toLowerCase() === name.toLowerCase());
+    const filter = { id: existing?.id || FlashTest.id("filter"), name, ...currentFilter() };
+    state.savedFilters = existing ? state.savedFilters.map((item) => item.id === existing.id ? filter : item) : [...state.savedFilters, filter];
+    $("#saved-filter-name").value = "";
+    save();
+    render();
+  });
+  $("#saved-filters").addEventListener("click", (event) => {
+    const filterId = event.target.dataset.applyFilter;
+    if (filterId) {
+      const filter = state.savedFilters.find((item) => item.id === filterId);
+      if (filter) applyFilter(filter);
+      return;
+    }
+    const removeId = event.target.dataset.removeFilter;
+    if (removeId) { state.savedFilters = state.savedFilters.filter((filter) => filter.id !== removeId); save(); render(); }
+  });
+  $("#save-level").addEventListener("click", () => {
+    const name = $("#level-name").value.trim();
+    if (!name) return show("#test-status", "Enter a level name before saving its color.", "error");
+    state.levelSettings[name] = { color: validColor($("#level-color").value) };
+    $("#level-name").value = "";
+    save();
+    render();
+  });
+  $("#level-manager").addEventListener("click", (event) => {
+    const level = event.target.dataset.removeLevel;
+    if (!level) return;
+    delete state.levelSettings[level];
+    save();
+    render();
+  });
   $("#level-filters").addEventListener("click", (event) => {
     const button = event.target.closest("[data-filter-level]");
     if (!button) return;
@@ -290,6 +397,12 @@
     render();
   });
   $("#filter-missing-levels").addEventListener("click", () => { state.builder.missingLevels = !state.builder.missingLevels; render(); });
+  $("#select-shown").addEventListener("click", () => {
+    state.builder.selectedIds = visibleQuestions().map((question) => question.id);
+    state.builder.lastSelectedId = "";
+    render();
+  });
+  $("#clear-selection").addEventListener("click", () => { state.builder.selectedIds = []; state.builder.lastSelectedId = ""; render(); });
   $("#questions").addEventListener("change", (event) => {
     const id = event.target.dataset.selectQuestion;
     if (!id) return;
@@ -321,10 +434,35 @@
   $("#set-selected-level").addEventListener("click", () => {
     const level = $("#selected-level").value.trim();
     if (!level) return show("#test-status", "Enter a level name before updating selected questions.", "error");
+    state.levelSettings[level] ??= { color: "#238568" };
     updateSelectedQuestions((ids) => state.test.questions.forEach((question) => { if (ids.has(question.id)) question.level = level; }));
     $("#selected-level").value = "";
   });
   $("#remove-selected").addEventListener("click", () => updateSelectedQuestions((ids) => { state.test.questions = state.test.questions.filter((question) => !ids.has(question.id)); }));
+  $("#import-images").addEventListener("change", async (event) => {
+    const files = [...event.target.files];
+    const customName = $("#image-name").value.trim();
+    try {
+      if (customName && files.length !== 1) throw new Error("A custom image name can be used with one file at a time.");
+      if (!files.length) return;
+      for (const file of files) {
+        if (!file.type.startsWith("image/")) throw new Error("Choose image files only.");
+        state.imageLibrary[customName || file.name] = await imageDataUrl(file);
+      }
+      $("#image-name").value = "";
+      save();
+      render();
+      show("#image-status", `Added ${files.length} local image${files.length === 1 ? "" : "s"}. Reference an image with [LOCAL:${customName || files[0].name}].`);
+    } catch (error) { show("#image-status", escapeHtml(error.message), "error"); }
+    finally { event.target.value = ""; }
+  });
+  $("#image-library").addEventListener("click", (event) => {
+    const name = event.target.dataset.removeImage;
+    if (!name) return;
+    delete state.imageLibrary[name];
+    save();
+    render();
+  });
   async function imageAvailable(source) {
     if (/^data:image\//i.test(source)) return true;
     return new Promise((resolve) => { const image = new Image(); const timeout = setTimeout(() => resolve(false), 5000); image.onload = () => { clearTimeout(timeout); resolve(true); }; image.onerror = () => { clearTimeout(timeout); resolve(false); }; image.src = source; });
@@ -335,7 +473,7 @@
     button.textContent = "Checking images...";
     const missingImageIds = [];
     for (const question of state.test.questions) {
-      const sources = [question.text, question.correctAnswer, ...(question.wrongAnswers || []), question.reference].flatMap(FlashTest.imageSources);
+      const sources = [question.text, question.correctAnswer, ...(question.wrongAnswers || []), question.reference].flatMap((value) => FlashTest.imageSources(value, state.imageLibrary));
       if (sources.length && !(await Promise.all(sources.map(imageAvailable))).every(Boolean)) missingImageIds.push(question.id);
     }
     state.builder.missingImageIds = missingImageIds;
@@ -403,7 +541,8 @@
     try {
       const assignments = [];
       for (const student of state.roster) {
-        const { package: assignmentPackage, record } = await FlashTest.packageAssignment({ test: { ...state.test, questions }, student });
+        const packageQuestions = questions.map((question) => ({ ...question, levelColor: levelColor(question.level) }));
+        const { package: assignmentPackage, record } = await FlashTest.packageAssignment({ test: { ...state.test, imageLibrary: state.imageLibrary, questions: packageQuestions }, student });
         await addPackage(packageFilename(student), JSON.stringify(assignmentPackage));
         assignments.push(record);
       }
@@ -483,12 +622,53 @@
     const rows = questions.map((question, index) => {
       const answer = answers.get(question.id);
       const correct = answer === question.correctAnswer;
-      return `<article class="question ${correct ? "correct" : "incorrect"}"><p class="question-title">${index + 1}. ${FlashTest.inlineMarkdown(question.text)}</p><p><strong>Student answer:</strong> ${FlashTest.inlineMarkdown(answer || "No answer")}</p><p><strong>Correct answer:</strong> ${FlashTest.inlineMarkdown(question.correctAnswer)}</p>${question.reference ? `<p class="reference">${FlashTest.inlineMarkdown(question.reference)}</p>` : ""}</article>`;
+      return `<article class="question ${correct ? "correct" : "incorrect"}"><p class="question-title">${index + 1}. ${FlashTest.inlineMarkdown(question.text, state.imageLibrary)}</p><p><strong>Student answer:</strong> ${FlashTest.inlineMarkdown(answer || "No answer", state.imageLibrary)}</p><p><strong>Correct answer:</strong> ${FlashTest.inlineMarkdown(question.correctAnswer, state.imageLibrary)}</p>${question.reference ? `<p class="reference">${FlashTest.inlineMarkdown(question.reference, state.imageLibrary)}</p>` : ""}</article>`;
     }).join("");
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(state.test.title)} - ${escapeHtml(result.student.name)}</title><style>body{max-width:800px;margin:40px auto;padding:0 24px;color:#17231f;font-family:Georgia,serif;line-height:1.45}h1{margin-bottom:4px}.meta{color:#596661}.score{margin:24px 0;padding:16px;background:#eef5ef;border-left:4px solid #238568;font-size:1.15rem}.question{margin:16px 0;padding:14px;border:1px solid #d7ddd7;border-left:4px solid #d7ddd7}.question.correct{border-left-color:#238568}.question.incorrect{border-left-color:#dd6b56}.question-title{font-weight:700}.reference{padding:10px;background:#f8faf7}.inline-image{display:block;max-width:100%;max-height:340px;margin:10px 0;object-fit:contain}@media print{body{margin:0;max-width:none}.question{break-inside:avoid}}</style></head><body><h1>${escapeHtml(state.test.title)}</h1><p class="meta">${escapeHtml(result.student.name)} (${escapeHtml(result.student.email)}) · Attempt ${attemptNumber(result)} · Submitted ${escapeHtml(result.submittedAt)}</p><div class="score"><strong>Score:</strong> ${result.correct} of ${result.total} (${result.score}%)</div>${rows}</body></html>`;
   }
+  function reportText(value) {
+    return FlashTest.resolveLocalImages(value, state.imageLibrary)
+      .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+      .replace(/(\*\*|__|~~|`|\*)/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  function downloadReportPdf(result) {
+    if (!result) return;
+    if (!globalThis.jspdf?.jsPDF) return show("#result-status", "Direct PDF generation requires the PDF library. Connect to the internet and reload the Author app.", "error");
+    const pdf = new globalThis.jspdf.jsPDF({ unit: "pt", format: "letter" });
+    const margin = 48;
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    let verticalPosition = margin;
+    function writePdf(text, size = 10, emphasis = "normal") {
+      pdf.setFont("times", emphasis);
+      pdf.setFontSize(size);
+      const lines = pdf.splitTextToSize(text, pageWidth - margin * 2);
+      for (const line of lines) {
+        if (verticalPosition > pageHeight - margin) { pdf.addPage(); verticalPosition = margin; }
+        pdf.text(line, margin, verticalPosition);
+        verticalPosition += size + 4;
+      }
+      verticalPosition += 5;
+    }
+    writePdf(state.test.title, 18, "bold");
+    writePdf(`${result.student.name} (${result.student.email})`, 10);
+    writePdf(`Attempt ${attemptNumber(result)} | Submitted ${result.submittedAt}`, 10);
+    writePdf(`Score: ${result.correct} of ${result.total} (${result.score}%)`, 13, "bold");
+    const answers = new Map(result.answers.map((answer) => [answer.questionId, answer.choice]));
+    reportQuestions(result).forEach((question, index) => {
+      writePdf(`${index + 1}. ${reportText(question.text)}`, 11, "bold");
+      writePdf(`Student answer: ${reportText(answers.get(question.id) || "No answer")}`);
+      writePdf(`Correct answer: ${reportText(question.correctAnswer)}`);
+      if (question.reference) writePdf(`Reference: ${reportText(question.reference)}`);
+    });
+    pdf.save(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${result.student.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-report.pdf`);
+  }
   $("#results").addEventListener("click", (event) => {
     const resultId = event.target.dataset.printReport;
+    const pdfResultId = event.target.dataset.downloadReport;
+    if (pdfResultId) return downloadReportPdf(state.results.find((item) => item.resultId === pdfResultId));
     if (!resultId) return;
     const result = state.results.find((item) => item.resultId === resultId);
     if (!result) return;
@@ -527,5 +707,5 @@
       show("#result-status", escapeHtml(error.message), "error");
     }
   });
-  load(); state.test.allowedAttempts ??= 1; state.test.infoCard ??= ""; state.builder ??= resetBuilder(); syncTestInputs(); render();
+  load(); state.test.allowedAttempts ??= 1; state.test.infoCard ??= ""; state.imageLibrary ??= {}; state.levelSettings ??= {}; state.savedFilters ??= []; state.builder = { ...resetBuilder(), ...state.builder }; syncTestInputs(); render();
 })();

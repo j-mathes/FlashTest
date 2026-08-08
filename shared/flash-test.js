@@ -14,12 +14,29 @@ const FlashTest = (() => {
     return /^data:image\/[a-z0-9.+-]+;base64,/i.test(value) || /^https?:\/\/[^\s]+$/i.test(value);
   }
 
-  function imageSources(value) {
-    return Array.from(String(value).matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g), (match) => match[1]).filter(isImageSource);
+  function localImageSource(name, imageLibrary = {}) {
+    const direct = imageLibrary[name];
+    if (direct) return direct;
+    const matchedName = Object.keys(imageLibrary).find((key) => key.toLowerCase() === String(name).toLowerCase());
+    if (matchedName) return imageLibrary[matchedName];
+    const bareName = String(name).replace(/\.[a-z0-9]+$/i, "").toLowerCase();
+    const matchedBaseName = Object.keys(imageLibrary).find((key) => key.replace(/\.[a-z0-9]+$/i, "").toLowerCase() === bareName);
+    return matchedBaseName ? imageLibrary[matchedBaseName] : "";
   }
 
-  function inlineMarkdown(value) {
-    let html = escapeHtml(value);
+  function resolveLocalImages(value, imageLibrary = {}) {
+    return String(value).replace(/\[LOCAL:([^\]]+)\]/gi, (match, name) => {
+      const source = localImageSource(name.trim(), imageLibrary);
+      return source ? `![${name.trim()}](${source})` : match;
+    });
+  }
+
+  function imageSources(value, imageLibrary = {}) {
+    return Array.from(resolveLocalImages(value, imageLibrary).matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g), (match) => match[1]).filter(isImageSource);
+  }
+
+  function inlineMarkdown(value, imageLibrary = {}) {
+    let html = escapeHtml(resolveLocalImages(value, imageLibrary));
     html = html.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, source) => isImageSource(source.replace(/&amp;/g, "&")) ? `<img class="inline-image" src="${source}" alt="${alt}">` : match);
     html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
     html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
@@ -100,6 +117,7 @@ const FlashTest = (() => {
         allowedAttempts: Number(test.allowedAttempts) || 0,
         feedback: test.feedback,
         infoCard: test.infoCard || "",
+        imageLibrary: { ...(test.imageLibrary || {}) },
         questions: test.questions.map((question) => ({ ...question }))
       }
     };
@@ -265,5 +283,5 @@ const FlashTest = (() => {
   }
 
   function resultCode(result) { return `-----BEGIN FLASHTEST RESULT-----\nFT1:${encode(result)}\n-----END FLASHTEST RESULT-----`; }
-  return { csvText, download, downloadBlob, downloadXlsx, id, imageSources, inlineMarkdown, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importFlashQuizDeckRows, importRosterCsv, importRosterRows, createResult, parseResultCode, resultCode, encoder, decoder };
+  return { csvText, download, downloadBlob, downloadXlsx, id, imageSources, inlineMarkdown, localImageSource, resolveLocalImages, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importFlashQuizDeckRows, importRosterCsv, importRosterRows, createResult, parseResultCode, resultCode, encoder, decoder };
 })();

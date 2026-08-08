@@ -40,9 +40,9 @@ Level,Reference,Question,Correct Answer,Wrong 1
 Unit 1,,What is 2 + 2?,4,5
 ```
 
-References appear after submission when the feedback policy is **Correct answers and references**. Markdown image URLs in imported text can render, but FlashQuiz rich image cells and local image-library references are not supported. Importing a deck replaces the active test questions and clears existing assignment and result records, preventing results from being associated with a changed test.
+References appear after submission when the feedback policy is **Correct answers and references**. Markdown image URLs in imported text can render. FlashQuiz local-image references such as `[LOCAL:diagram.png]` render when `diagram.png` is present in the Author app's local image library. Importing a deck replaces the active test questions and clears existing assignment and result records, preventing results from being associated with a changed test.
 
-FlashQuiz bundle ZIPs can also be imported when they contain one CSV, XLSX, or XLS deck. FlashTest imports that deck and ignores `manifest.txt` and bundled local-image files because it does not provide FlashQuiz's local image library.
+FlashQuiz bundle ZIPs can also be imported when they contain one CSV, XLSX, or XLS deck. FlashTest imports the deck and its PNG, JPEG, GIF, WebP, or SVG image files into the local image library. Use **Download bundle ZIP** to create a FlashQuiz-compatible CSV plus `images/` bundle from the current test and library.
 
 Use **Download deck CSV** or **Download deck XLSX** to save the current question bank, including its pre-test information card, levels, references, and every wrong-answer column. In the Question bank, level and text filters control **Download shown CSV/XLSX**, while question checkboxes control **Download selected CSV/XLSX**. Filtered and selected exports retain the information card but do not alter the master test. Deck exports do not include roster, assignment, password, or result data.
 
@@ -54,9 +54,9 @@ Manual question authoring requires one correct answer and at least one wrong ans
 
 Use **Pre-test information card** in Test details for instructions, source material, or a reference card that students need before starting. It is copied into each newly generated package and supports the same inline formatting and image URLs as questions. Updating it after packages have been generated does not alter packages already sent.
 
-The Question bank provides text search across questions, answers, references, and levels; inclusive level filters; missing-level and missing-image filters; filtered or selected deck exports; individual or shift-range selection; bulk level assignment; bulk removal; and an individual-question preview that includes its level and reference. Level tags remain independent text labels: there is no central level manager, colors, or saved filter sets.
+The Question bank provides text search across questions, answers, references, and levels; inclusive level filters; missing-level and missing-image filters; filtered or selected deck exports; individual or shift-range selection; bulk level assignment; bulk removal; and an individual-question preview that includes its level and reference. Use the level manager to assign a persistent color to each level. Save the current search, level, and missing-content filters under a name for reuse, and use **Select shown** to organize the current filtered set in bulk.
 
-Question, answer, and reference fields support safe inline Markdown: `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `__underline__`, line breaks, and image syntax such as `![diagram](https://example.com/image.png)`. Images may use HTTPS URLs or Base64 `data:image/...` URLs. The missing-image filter checks referenced HTTPS images at authoring time; it does not upload files, host images, or support FlashQuiz's local image library syntax.
+Question, answer, reference, and information-card fields support safe inline Markdown: `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `__underline__`, line breaks, and image syntax such as `![diagram](https://example.com/image.png)`. Images may use HTTPS URLs, Base64 `data:image/...` URLs, or a local-library marker such as `[LOCAL:diagram.png]`. Add images in **Local image library**; they are stored in this browser, included in author backups and encrypted student packages, and can be bundled for FlashQuiz. The missing-image filter checks resolved HTTPS and local-library images at authoring time.
 
 ## Author Preview
 
@@ -109,7 +109,7 @@ The Author app shows a correct/incorrect bar for every question after results ar
 
 ## Student Reports
 
-Each Result intake entry includes **Print report**. It opens a printable attempt report with the student identity, score, answers, correct answers, references, and only the questions issued in that assignment. Use the browser print dialog to print it or save it as a PDF. FlashTest does not generate a standalone PDF file.
+Each Result intake entry includes **Print report** and **Download PDF**. Both use only the questions issued in that assignment and include the student identity, score, answers, correct answers, and references. Print report preserves inline image rendering through the browser print dialog. Download PDF creates a standalone, text-first PDF directly in the browser.
 
 ## Package Boundary
 
@@ -119,7 +119,7 @@ Student packages use AES-256-GCM with a unique 16-character generated password, 
 
 ## Author Backup
 
-Use **Download author backup** to save the complete author workspace as a `FlashTest Author Backup` JSON file: the master test, roster, assignment records, generated passwords, imported results, and assignment question scopes. Use **Restore author backup** to replace the current browser workspace from one of these files. Backup files are sensitive because they contain passwords and student data; store and transfer them privately. This is the supported way to move author records between browsers or recover them after browser storage is cleared.
+Use **Download author backup** to save the complete author workspace as a `FlashTest Author Backup` JSON file: the master test, local image library, level settings, saved filters, roster, assignment records, generated passwords, imported results, and assignment question scopes. Use **Restore author backup** to replace the current browser workspace from one of these files. Backup files are sensitive because they contain passwords and student data; store and transfer them privately. This is the supported way to move author records between browsers or recover them after browser storage is cleared.
 
 ## GitHub Pages
 
@@ -129,11 +129,11 @@ After publishing the repository's `main` branch root with GitHub Pages, use:
 - `https://j-mathes.github.io/FlashTest/author/` for authoring and grading
 - `https://j-mathes.github.io/FlashTest/student/` for students
 
-Author tests, rosters, assignment records, passwords, and imported results are stored only in that browser's `localStorage`; use an author backup before clearing browser data or moving devices. Creating or unlocking protected packages uses the browser's Web Crypto API, which requires a secure context. GitHub Pages provides this through HTTPS; for local development, serve the files through `localhost` rather than relying on `file:` URLs. XLSX imports/exports use the SheetJS browser library and package ZIP generation uses JSZip, both loaded from cdnjs. CSV and JSON author backups remain available when offline, but XLSX and ZIP operations require an internet connection when the Author app loads.
+Author tests, rosters, assignment records, passwords, and imported results are stored only in that browser's `localStorage`; use an author backup before clearing browser data or moving devices. Creating or unlocking protected packages uses the browser's Web Crypto API, which requires a secure context. GitHub Pages provides this through HTTPS; for local development, serve the files through `localhost` rather than relying on `file:` URLs. XLSX imports/exports use the SheetJS browser library, package ZIP generation uses JSZip, and direct reports use jsPDF; all are loaded from cdnjs. CSV and JSON author backups remain available when offline, but XLSX, ZIP, and direct PDF operations require an internet connection when the Author app loads.
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, references, safe inline formatting, and HTTPS/Base64 images; pre-test information cards; a searchable/filterable Question bank with missing-content diagnostics, selection, bulk level assignment, previews, and filtered exports; FlashQuiz CSV/XLSX/XLS and bundle ZIP deck import plus CSV/XLSX deck export; configurable time and local attempt limits; manual and CSV/XLSX/XLS roster import; roster status, assignment tracking, final-grade CSV/XLSX, and private author-backup JSON exports; full-test, level-filtered, or question-selected ZIP downloads of generated per-student AES-GCM-encrypted packages; latest-attempt question performance charts; printable assignment-scoped student reports; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support a local image library, multi-device author records, rich media beyond inline image URLs, or direct standalone PDF generation.
+The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, colored managed levels, saved filters, references, safe inline formatting, and HTTPS/Base64/local-library images; pre-test information cards; a searchable/filterable Question bank with missing-content diagnostics, selection, bulk level assignment, previews, and filtered exports; FlashQuiz CSV/XLSX/XLS and local-image bundle ZIP import plus CSV/XLSX/bundle ZIP deck export; configurable time and local attempt limits; manual and CSV/XLSX/XLS roster import; roster status, assignment tracking, final-grade CSV/XLSX, and private author-backup JSON exports; full-test, level-filtered, or question-selected ZIP downloads of generated per-student AES-GCM-encrypted packages; latest-attempt question performance charts; assignment-scoped printable and direct-PDF student reports; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support multi-device author records or rich media beyond inline images.
 
 ## License
 
