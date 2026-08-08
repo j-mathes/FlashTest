@@ -44,7 +44,7 @@ References appear after submission when the feedback policy is **Correct answers
 
 FlashQuiz bundle ZIPs can also be imported when they contain one CSV, XLSX, or XLS deck. FlashTest imports that deck and ignores `manifest.txt` and bundled local-image files because it does not provide FlashQuiz's local image library.
 
-Use **Download deck CSV** or **Download deck XLSX** to save the current question bank, including its pre-test information card, levels, references, and every wrong-answer column. These deck exports do not include roster, assignment, password, or result data.
+Use **Download deck CSV** or **Download deck XLSX** to save the current question bank, including its pre-test information card, levels, references, and every wrong-answer column. In the Question bank, level and text filters control **Download shown CSV/XLSX**, while question checkboxes control **Download selected CSV/XLSX**. Filtered and selected exports retain the information card but do not alter the master test. These are reusable deck files, not student assignment packages: **Generate individual packages** and **Generate packages ZIP** continue to use the full master test. Deck exports do not include roster, assignment, password, or result data.
 
 ## Question Authoring
 
@@ -52,7 +52,7 @@ Manual question authoring requires one correct answer and at least one wrong ans
 
 Use **Pre-test information card** in Test details for instructions, source material, or a reference card that students need before starting. It is copied into each newly generated package and supports the same inline formatting and image URLs as questions. Updating it after packages have been generated does not alter packages already sent.
 
-The Question bank provides text search across questions, answers, references, and levels; inclusive level filters; missing-level and missing-image filters; individual or shift-range selection; bulk level assignment; bulk removal; and an individual-question preview that includes its level and reference. Level tags remain independent text labels: there is no central level manager, colors, or saved filter sets.
+The Question bank provides text search across questions, answers, references, and levels; inclusive level filters; missing-level and missing-image filters; filtered or selected deck exports; individual or shift-range selection; bulk level assignment; bulk removal; and an individual-question preview that includes its level and reference. Level tags remain independent text labels: there is no central level manager, colors, or saved filter sets.
 
 Question, answer, and reference fields support safe inline Markdown: `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `__underline__`, line breaks, and image syntax such as `![diagram](https://example.com/image.png)`. Images may use HTTPS URLs or Base64 `data:image/...` URLs. The missing-image filter checks referenced HTTPS images at authoring time; it does not upload files, host images, or support FlashQuiz's local image library syntax.
 

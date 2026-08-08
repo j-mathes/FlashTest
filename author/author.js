@@ -114,19 +114,29 @@
     $("#download-grades-xlsx").disabled = !state.results.length;
     $("#download-deck").disabled = !state.test.questions.length;
     $("#download-deck-xlsx").disabled = !state.test.questions.length;
+    $("#download-shown-deck").disabled = !questions.length;
+    $("#download-shown-deck-xlsx").disabled = !questions.length;
+    $("#download-selected-deck").disabled = !selected.size;
+    $("#download-selected-deck-xlsx").disabled = !selected.size;
     renderQuestionAnalytics();
   }
 
   $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.feedback = $("#test-feedback").value; state.test.infoCard = $("#test-info-card").value.trim(); save(); show("#test-status", "Test settings saved in this browser."); });
-  function deckRows() {
-    const wrongAnswerCount = Math.max(0, ...state.test.questions.map((question) => question.wrongAnswers.length));
+  function deckRows(questions = state.test.questions) {
+    const wrongAnswerCount = Math.max(0, ...questions.map((question) => question.wrongAnswers.length));
     const rows = [];
     if (state.test.infoCard) rows.push(["[INFO_CARD]", state.test.infoCard]);
     rows.push(["Level", "Reference", "Question", "Correct Answer", ...Array.from({ length: wrongAnswerCount }, (_, index) => `Wrong ${index + 1}`)]);
-    for (const question of state.test.questions) rows.push([question.level, question.reference, question.text, question.correctAnswer, ...question.wrongAnswers]);
+    for (const question of questions) rows.push([question.level, question.reference, question.text, question.correctAnswer, ...question.wrongAnswers]);
     return rows;
   }
-  function deckFilename(extension) { return `${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-deck.${extension}`; }
+  function deckFilename(extension, scope = "deck") { return `${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${scope}.${extension}`; }
+  function downloadDeck(questions, scope, extension) {
+    if (!questions.length) return show("#test-status", "No questions are available for this deck export.", "error");
+    const rows = deckRows(questions);
+    if (extension === "csv") FlashTest.download(deckFilename("csv", scope), FlashTest.csvText(rows), "text/csv");
+    else FlashTest.downloadXlsx(deckFilename("xlsx", scope), "Deck", rows);
+  }
   $("#download-deck").addEventListener("click", () => {
     FlashTest.download(deckFilename("csv"), FlashTest.csvText(deckRows()), "text/csv");
     show("#test-status", "FlashQuiz-compatible deck CSV downloaded.");
@@ -135,6 +145,29 @@
     try {
       FlashTest.downloadXlsx(deckFilename("xlsx"), "Deck", deckRows());
       show("#test-status", "FlashQuiz-compatible deck XLSX downloaded.");
+    } catch (error) { show("#test-status", escapeHtml(error.message), "error"); }
+  });
+  function selectedQuestions() { const ids = selectedIds(); return state.test.questions.filter((question) => ids.has(question.id)); }
+  $("#download-shown-deck").addEventListener("click", () => {
+    downloadDeck(visibleQuestions(), "filtered-deck", "csv");
+    show("#test-status", `Filtered deck CSV downloaded with ${visibleQuestions().length} question${visibleQuestions().length === 1 ? "" : "s"}.`);
+  });
+  $("#download-shown-deck-xlsx").addEventListener("click", () => {
+    try {
+      downloadDeck(visibleQuestions(), "filtered-deck", "xlsx");
+      show("#test-status", `Filtered deck XLSX downloaded with ${visibleQuestions().length} question${visibleQuestions().length === 1 ? "" : "s"}.`);
+    } catch (error) { show("#test-status", escapeHtml(error.message), "error"); }
+  });
+  $("#download-selected-deck").addEventListener("click", () => {
+    const questions = selectedQuestions();
+    downloadDeck(questions, "selected-deck", "csv");
+    show("#test-status", `Selected deck CSV downloaded with ${questions.length} question${questions.length === 1 ? "" : "s"}.`);
+  });
+  $("#download-selected-deck-xlsx").addEventListener("click", () => {
+    try {
+      const questions = selectedQuestions();
+      downloadDeck(questions, "selected-deck", "xlsx");
+      show("#test-status", `Selected deck XLSX downloaded with ${questions.length} question${questions.length === 1 ? "" : "s"}.`);
     } catch (error) { show("#test-status", escapeHtml(error.message), "error"); }
   });
   $("#import-deck").addEventListener("change", async (event) => {
