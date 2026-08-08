@@ -10,7 +10,7 @@ Both applications are static files and work on GitHub Pages without a server or 
 ## Initial Workflow
 
 1. Open the Author app and save the test details, including an optional time limit and allowed-attempt limit. Set allowed attempts to `0` for no local limit.
-2. Add multiple-choice questions manually or import a FlashQuiz CSV deck, then preview the full test or an individual question without creating a student record.
+2. Add multiple-choice questions manually or import a FlashQuiz CSV deck. Use the Question bank to search, filter, select, organize, and preview questions without creating a student record.
 3. Add roster entries individually or import a CSV roster. Existing emails are skipped, so imports safely merge into an existing roster without altering issued assignments.
 4. Generate protected student packages. FlashTest creates one AES-GCM-encrypted `.ftest` file and a unique password for each roster entry, then makes an author-only tracking CSV available for download.
 5. The student opens only the Student app, loads their package, enters the separately supplied password, completes the test, and sends the complete delimited result block to the instructor.
@@ -31,13 +31,15 @@ The Author app imports FlashQuiz CSV decks with either supported column layout:
 | FlashQuiz recommended format | `Level`, optional `Reference`, `Question`, `Correct Answer`, and one or more wrong-answer columns |
 | Simple format | `Question`, `Correct Answer`, and one or more wrong-answer columns |
 
-Level names and reference text are retained. References appear after submission when the feedback policy is **Correct answers and references**; rich image cells are not yet rendered. Importing a deck replaces the active test questions and clears existing assignment and result records, preventing results from being associated with a changed test.
+Level names and reference text are retained. References appear after submission when the feedback policy is **Correct answers and references**. Markdown image URLs in imported text can render, but FlashQuiz rich image cells and local image-library references are not supported. Importing a deck replaces the active test questions and clears existing assignment and result records, preventing results from being associated with a changed test.
 
 ## Question Authoring
 
 Manual question authoring requires one correct answer and at least one wrong answer; use **Add wrong answer** for additional choices. It also supports an optional free-form level tag and optional reference text. The Student app randomizes every configured answer choice and displays the level tag while the question is open. Reference text is shown only after submission when the author selects **Correct answers and references**.
 
-Level tags are currently independent text labels. FlashTest does not yet provide a central level manager, color assignment, level filters, or bulk assignment. Image upload, image-library references, and FlashQuiz image syntax are also not yet supported.
+The Question bank provides text search across questions, answers, references, and levels; inclusive level filters; missing-level and missing-image filters; individual or shift-range selection; bulk level assignment; bulk removal; and an individual-question preview that includes its level and reference. Level tags remain independent text labels: there is no central level manager, colors, or saved filter sets.
+
+Question, answer, and reference fields support safe inline Markdown: `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `__underline__`, line breaks, and image syntax such as `![diagram](https://example.com/image.png)`. Images may use HTTPS URLs or Base64 `data:image/...` URLs. The missing-image filter checks referenced HTTPS images at authoring time; it does not upload files, host images, or support FlashQuiz's local image library syntax.
 
 ## Author Preview
 
@@ -92,7 +94,7 @@ The Author app shows a correct/incorrect bar for every question after results ar
 
 The student receives a version 2 `FlashTest Encrypted Student Assignment` package. Its visible file contents contain only encryption metadata and ciphertext; the inner `FlashTest Student Assignment` is available only after password unlock. The Author app does not import either assignment format: it only creates assignments and accepts `FlashTest Student Result` codes. This keeps the standard application workflow separate and ensures a result code is useful only alongside the author-held test, roster, and assignment records.
 
-Student packages use AES-256-GCM with a unique 16-character generated password, a random salt and initialization vector, and a PBKDF2-SHA-256-derived key with 310,000 iterations. The author-only tracking CSV contains student name, email, test title, assignment ID, password, and issue time. This prevents casual inspection of a package file; it does not protect answers from a determined student after the package has been unlocked in their browser. Reliable prevention of answer extraction, identity fraud, timer manipulation, or retake resets requires a server-side validation service. ZIP packages, FlashQuiz bundle/Excel import, image support, centralized attempt enforcement, and PDF reporting are planned next.
+Student packages use AES-256-GCM with a unique 16-character generated password, a random salt and initialization vector, and a PBKDF2-SHA-256-derived key with 310,000 iterations. The author-only tracking CSV contains student name, email, test title, assignment ID, password, and issue time. This prevents casual inspection of a package file; it does not protect answers from a determined student after the package has been unlocked in their browser. Reliable prevention of answer extraction, identity fraud, timer manipulation, or retake resets requires a server-side validation service. ZIP packages, FlashQuiz bundle/Excel import, a local image library, centralized attempt enforcement, and PDF reporting are planned next.
 
 ## GitHub Pages
 
@@ -106,7 +108,7 @@ Author tests, rosters, assignment records, passwords, and imported results are s
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, and references; FlashQuiz CSV deck import; no-record author previews of a complete test or a single question; configurable time and local attempt limits; manual and CSV roster import; roster status and final-grade CSV exports; latest-attempt question performance charts; generated per-student AES-GCM-encrypted packages and passwords; author-only password-tracking CSV export; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, pre-test info cards, ZIP packaging, XLSX roster import/export, multi-device author records, rich media, or individual PDF reports.
+The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, references, safe inline formatting, and HTTPS/Base64 images; a searchable/filterable Question bank with missing-content diagnostics, selection, bulk level assignment, and previews; FlashQuiz CSV deck import; configurable time and local attempt limits; manual and CSV roster import; roster status and final-grade CSV exports; latest-attempt question performance charts; generated per-student AES-GCM-encrypted packages and passwords; author-only password-tracking CSV export; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, pre-test info cards, ZIP packaging, XLSX roster import/export, a local image library, multi-device author records, rich media beyond inline image URLs, or individual PDF reports.
 
 ## License
 

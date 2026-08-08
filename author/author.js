@@ -1,5 +1,5 @@
 (() => {
-  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", questions: [] }, roster: [], assignments: [], results: [], preview: { questions: [], index: 0 } };
+  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", questions: [] }, roster: [], assignments: [], results: [], preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } };
   const $ = (selector) => document.querySelector(selector);
   const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
   const show = (selector, message, kind = "ok") => { $(selector).innerHTML = `<div class="status ${kind}">${message}</div>`; };
@@ -36,7 +36,7 @@
       const correctPercent = stat.answered ? Math.round((stat.correct / stat.answered) * 100) : 0;
       const incorrectPercent = stat.answered ? 100 - correctPercent : 0;
       const unanswered = stat.unanswered ? ` · ${stat.unanswered} unanswered` : "";
-      return `<article class="analytics-item"><div class="analytics-heading"><strong>${index + 1}. ${escapeHtml(stat.question.text)}</strong><span>${stat.correct}/${stat.answered} correct (${correctPercent}%)${unanswered}</span></div><div class="performance-bar" role="img" aria-label="${correctPercent}% correct and ${incorrectPercent}% incorrect"><span class="performance-correct" style="width:${correctPercent}%"></span><span class="performance-incorrect" style="width:${incorrectPercent}%"></span></div></article>`;
+      return `<article class="analytics-item"><div class="analytics-heading"><strong>${index + 1}. ${FlashTest.inlineMarkdown(stat.question.text)}</strong><span>${stat.correct}/${stat.answered} correct (${correctPercent}%)${unanswered}</span></div><div class="performance-bar" role="img" aria-label="${correctPercent}% correct and ${incorrectPercent}% incorrect"><span class="performance-correct" style="width:${correctPercent}%"></span><span class="performance-incorrect" style="width:${incorrectPercent}%"></span></div></article>`;
     }).join("");
   }
   function addRosterStudents(entries) {
@@ -50,8 +50,33 @@
     return { added, skipped };
   }
   function wrongAnswerField() { return '<div class="wrong-answer-row"><input class="wrong-answer" placeholder="Wrong answer"><button class="icon-button" type="button" data-remove-wrong-answer aria-label="Remove wrong answer">×</button></div>'; }
+  function selectedIds() { return new Set(state.builder.selectedIds); }
+  function visibleQuestions() {
+    const searchText = state.builder.searchText.toLowerCase();
+    const missingImageIds = new Set(state.builder.missingImageIds);
+    return state.test.questions.filter((question) => {
+      const searchable = [question.text, question.correctAnswer, ...(question.wrongAnswers || []), question.level, question.reference].join(" ").toLowerCase();
+      return (!searchText || searchable.includes(searchText))
+        && (!state.builder.levels.length || state.builder.levels.includes(question.level || ""))
+        && (!state.builder.missingLevels || !question.level)
+        && (!state.builder.missingImages || missingImageIds.has(question.id));
+    });
+  }
+  function renderQuestionTools() {
+    const levels = [...new Set(state.test.questions.map((question) => question.level).filter(Boolean))].sort((left, right) => left.localeCompare(right));
+    const selected = new Set(state.builder.levels);
+    const selectedCount = selectedIds().size;
+    $("#level-filters").innerHTML = levels.length ? `<button class="filter-button ${!selected.size ? "active" : ""}" type="button" data-filter-level="">All levels</button>${levels.map((level) => `<button class="filter-button ${selected.has(level) ? "active" : ""}" type="button" data-filter-level="${escapeHtml(level)}">${escapeHtml(level)}</button>`).join("")}` : '<span class="hint">Levels appear here after they are added.</span>';
+    $("#filter-missing-levels").classList.toggle("active", state.builder.missingLevels);
+    $("#filter-missing-images").classList.toggle("active", state.builder.missingImages);
+    $("#selection-actions").classList.toggle("hidden", !selectedCount);
+    $("#selection-count").textContent = `${selectedCount} question${selectedCount === 1 ? "" : "s"} selected`;
+  }
   function render() {
-    $("#questions").innerHTML = state.test.questions.length ? state.test.questions.map((question, index) => `<div class="question-row"><div><strong>${index + 1}. ${escapeHtml(question.text)}</strong><span>${question.level ? `${escapeHtml(question.level)} · ` : ""}Correct: ${escapeHtml(question.correctAnswer)}</span></div><div><button class="icon-button" data-preview-question="${question.id}" aria-label="Preview question">◉</button><button class="icon-button" data-remove-question="${question.id}" aria-label="Remove question">×</button></div></div>`).join("") : '<div class="empty">Add the first question to begin.</div>';
+    const questions = visibleQuestions();
+    const selected = selectedIds();
+    $("#questions").innerHTML = state.test.questions.length ? questions.length ? questions.map((question) => `<div class="question-row"><label class="select-question"><input type="checkbox" data-select-question="${question.id}" ${selected.has(question.id) ? "checked" : ""} aria-label="Select question"></label><div class="question-content"><strong>${FlashTest.inlineMarkdown(question.text)}</strong><span>${question.level ? `${escapeHtml(question.level)} · ` : ""}Correct: ${FlashTest.inlineMarkdown(question.correctAnswer)}</span></div><div><button class="icon-button" data-preview-question="${question.id}" aria-label="Preview question">◉</button><button class="icon-button" data-remove-question="${question.id}" aria-label="Remove question">×</button></div></div>`).join("") : '<div class="empty">No questions match these filters.</div>' : '<div class="empty">Add the first question to begin.</div>';
+    renderQuestionTools();
     $("#roster").innerHTML = state.roster.length ? state.roster.map((student) => {
       const assignment = assignmentFor(student.id);
       const result = assignment && resultFor(assignment.assignmentId);
@@ -111,8 +136,12 @@
     if (!question) return;
     $("#preview-title").textContent = state.test.title;
     $("#preview-count").textContent = `Preview question ${state.preview.index + 1} of ${state.preview.questions.length}. This does not create a student record.`;
-    $("#preview-question").textContent = question.text;
-    $("#preview-answers").innerHTML = shuffle([question.correctAnswer, ...question.wrongAnswers]).map((answer, index) => `<div class="answer"><span class="choice-tag">${String.fromCharCode(65 + index)}</span><span>${escapeHtml(answer)}</span></div>`).join("");
+    $("#preview-level").textContent = question.level ? `Level: ${question.level}` : "";
+    $("#preview-level").classList.toggle("hidden", !question.level);
+    $("#preview-question").innerHTML = FlashTest.inlineMarkdown(question.text);
+    $("#preview-answers").innerHTML = shuffle([question.correctAnswer, ...question.wrongAnswers]).map((answer, index) => `<div class="answer"><span class="choice-tag">${String.fromCharCode(65 + index)}</span><span>${FlashTest.inlineMarkdown(answer)}</span></div>`).join("");
+    $("#preview-reference").innerHTML = question.reference ? FlashTest.inlineMarkdown(question.reference) : "";
+    $("#preview-reference").classList.toggle("hidden", !question.reference);
     $("#preview-previous").disabled = state.preview.index === 0;
     $("#preview-next").disabled = state.preview.index === state.preview.questions.length - 1;
   }
@@ -123,11 +152,68 @@
     $("#preview-panel").scrollIntoView({ behavior: "smooth", block: "start" });
   }
   $("#preview-test").addEventListener("click", () => { if (!state.test.questions.length) return show("#test-status", "Add or import at least one question before previewing.", "error"); openPreview(state.test.questions); });
+  $("#question-search").addEventListener("input", (event) => { state.builder.searchText = event.target.value; render(); });
+  $("#level-filters").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-filter-level]");
+    if (!button) return;
+    const level = button.dataset.filterLevel;
+    state.builder.levels = level ? (state.builder.levels.includes(level) ? state.builder.levels.filter((item) => item !== level) : [...state.builder.levels, level]) : [];
+    render();
+  });
+  $("#filter-missing-levels").addEventListener("click", () => { state.builder.missingLevels = !state.builder.missingLevels; render(); });
+  $("#questions").addEventListener("change", (event) => {
+    const id = event.target.dataset.selectQuestion;
+    if (!id) return;
+    const ids = selectedIds();
+    if (event.shiftKey && state.builder.lastSelectedId) {
+      const visible = visibleQuestions().map((question) => question.id);
+      const start = visible.indexOf(state.builder.lastSelectedId);
+      const end = visible.indexOf(id);
+      if (start >= 0 && end >= 0) visible.slice(Math.min(start, end), Math.max(start, end) + 1).forEach((questionId) => event.target.checked ? ids.add(questionId) : ids.delete(questionId));
+    } else if (event.target.checked) ids.add(id); else ids.delete(id);
+    state.builder.selectedIds = [...ids];
+    state.builder.lastSelectedId = id;
+    render();
+  });
   $("#questions").addEventListener("click", (event) => {
     const previewId = event.target.dataset.previewQuestion;
     if (previewId) return openPreview(state.test.questions.filter((question) => question.id === previewId));
     const removeId = event.target.dataset.removeQuestion;
     if (removeId) { state.test.questions = state.test.questions.filter((question) => question.id !== removeId); save(); render(); }
+  });
+  function updateSelectedQuestions(change) {
+    const ids = selectedIds();
+    if (!ids.size) return;
+    change(ids);
+    state.builder.selectedIds = [];
+    save();
+    render();
+  }
+  $("#set-selected-level").addEventListener("click", () => {
+    const level = $("#selected-level").value.trim();
+    if (!level) return show("#test-status", "Enter a level name before updating selected questions.", "error");
+    updateSelectedQuestions((ids) => state.test.questions.forEach((question) => { if (ids.has(question.id)) question.level = level; }));
+    $("#selected-level").value = "";
+  });
+  $("#remove-selected").addEventListener("click", () => updateSelectedQuestions((ids) => { state.test.questions = state.test.questions.filter((question) => !ids.has(question.id)); }));
+  async function imageAvailable(source) {
+    if (/^data:image\//i.test(source)) return true;
+    return new Promise((resolve) => { const image = new Image(); const timeout = setTimeout(() => resolve(false), 5000); image.onload = () => { clearTimeout(timeout); resolve(true); }; image.onerror = () => { clearTimeout(timeout); resolve(false); }; image.src = source; });
+  }
+  $("#filter-missing-images").addEventListener("click", async () => {
+    const button = $("#filter-missing-images");
+    button.disabled = true;
+    button.textContent = "Checking images...";
+    const missingImageIds = [];
+    for (const question of state.test.questions) {
+      const sources = [question.text, question.correctAnswer, ...(question.wrongAnswers || []), question.reference].flatMap(FlashTest.imageSources);
+      if (sources.length && !(await Promise.all(sources.map(imageAvailable))).every(Boolean)) missingImageIds.push(question.id);
+    }
+    state.builder.missingImageIds = missingImageIds;
+    state.builder.missingImages = !state.builder.missingImages;
+    button.disabled = false;
+    button.textContent = "Missing images";
+    render();
   });
   $("#preview-previous").addEventListener("click", () => { state.preview.index -= 1; renderPreview(); });
   $("#preview-next").addEventListener("click", () => { state.preview.index += 1; renderPreview(); });
@@ -231,5 +317,5 @@
       show("#result-status", escapeHtml(error.message), "error");
     }
   });
-  load(); state.test.allowedAttempts ??= 1; $("#test-title").value = state.test.title; $("#test-time").value = state.test.timeLimitMinutes; $("#test-attempts").value = state.test.allowedAttempts; $("#test-feedback").value = state.test.feedback; render();
+  load(); state.test.allowedAttempts ??= 1; state.builder ??= { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" }; $("#test-title").value = state.test.title; $("#test-time").value = state.test.timeLimitMinutes; $("#test-attempts").value = state.test.allowedAttempts; $("#test-feedback").value = state.test.feedback; render();
 })();

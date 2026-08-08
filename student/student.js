@@ -2,7 +2,6 @@
   const $ = (selector) => document.querySelector(selector);
   const state = { assignment: null, packageText: "", questions: [], index: 0, answers: [], startedAt: 0, selected: null, timer: null, attemptNumber: 0 };
   const show = (selector, message, kind = "error") => { $(selector).innerHTML = `<div class="status ${kind}">${message}</div>`; };
-  const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
   const switchTo = (selector) => { ["#load-screen", "#start-screen", "#test-screen", "#complete-screen"].forEach((screen) => $(screen).classList.toggle("hidden", screen !== selector)); };
   const shuffle = (items) => [...items].sort(() => crypto.getRandomValues(new Uint32Array(1))[0] / 0xffffffff - .5);
   function formatTime(milliseconds) { const seconds = Math.max(0, Math.ceil(milliseconds / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; }
@@ -17,7 +16,7 @@
     $("#attempt-status").textContent = allowed ? (available ? `Attempt ${state.attemptNumber} of ${allowed}` : `All ${allowed} allowed attempts have been completed on this browser.`) : `Attempt ${state.attemptNumber}; no local attempt limit.`;
   }
   function updateTimer() { const minutes = state.assignment.test.timeLimitMinutes; if (!minutes) return; const remaining = minutes * 60000 - (Date.now() - state.startedAt); $("#timer").textContent = formatTime(remaining); if (remaining <= 0) complete(); }
-  function renderQuestion() { const question = state.questions[state.index]; state.selected = null; $("#question-number").textContent = `Question ${state.index + 1} of ${state.questions.length}`; $("#question-level").textContent = question.level ? `Level: ${question.level}` : ""; $("#question-level").classList.toggle("hidden", !question.level); $("#question-text").textContent = question.text; const choices = shuffle([question.correctAnswer, ...question.wrongAnswers]); $("#answers").innerHTML = choices.map((choice, index) => `<button class="answer" data-choice="${encodeURIComponent(choice)}"><span class="choice-tag">${String.fromCharCode(65 + index)}</span><span>${choice}</span></button>`).join(""); $("#next-question").disabled = true; }
+  function renderQuestion() { const question = state.questions[state.index]; state.selected = null; $("#question-number").textContent = `Question ${state.index + 1} of ${state.questions.length}`; $("#question-level").textContent = question.level ? `Level: ${question.level}` : ""; $("#question-level").classList.toggle("hidden", !question.level); $("#question-text").innerHTML = FlashTest.inlineMarkdown(question.text); const choices = shuffle([question.correctAnswer, ...question.wrongAnswers]); $("#answers").innerHTML = choices.map((choice, index) => `<button class="answer" data-choice="${encodeURIComponent(choice)}"><span class="choice-tag">${String.fromCharCode(65 + index)}</span><span>${FlashTest.inlineMarkdown(choice)}</span></button>`).join(""); $("#next-question").disabled = true; }
   $("#package-file").addEventListener("change", async (event) => {
     const file = event.target.files[0];
     if (!file) return;
@@ -57,7 +56,7 @@
     const showAnswers = policy === "answers";
     $("#feedback-list").innerHTML = rows.map((row, index) => {
       const outcome = row.correct ? "Correct" : "Incorrect";
-      const details = showAnswers ? `<span>Your answer: ${escapeHtml(row.answer || "No answer")}</span><span>Correct answer: ${escapeHtml(row.question.correctAnswer)}</span>${row.question.reference ? `<span>${escapeHtml(row.question.reference)}</span>` : ""}` : "";
+      const details = showAnswers ? `<span>Your answer: ${FlashTest.inlineMarkdown(row.answer || "No answer")}</span><span>Correct answer: ${FlashTest.inlineMarkdown(row.question.correctAnswer)}</span>${row.question.reference ? `<span>${FlashTest.inlineMarkdown(row.question.reference)}</span>` : ""}` : "";
       return `<article class="feedback-item ${row.correct ? "correct" : "incorrect"}"><strong>${index + 1}. ${outcome}</strong>${details}</article>`;
     }).join("");
   }

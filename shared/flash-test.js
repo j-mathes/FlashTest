@@ -6,6 +6,29 @@ const FlashTest = (() => {
     return `${prefix}_${crypto.getRandomValues(new Uint32Array(2)).join("").toString(36)}${Date.now().toString(36)}`;
   }
 
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
+  }
+
+  function isImageSource(value) {
+    return /^data:image\/[a-z0-9.+-]+;base64,/i.test(value) || /^https?:\/\/[^\s]+$/i.test(value);
+  }
+
+  function imageSources(value) {
+    return Array.from(String(value).matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g), (match) => match[1]).filter(isImageSource);
+  }
+
+  function inlineMarkdown(value) {
+    let html = escapeHtml(value);
+    html = html.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, source) => isImageSource(source.replace(/&amp;/g, "&")) ? `<img class="inline-image" src="${source}" alt="${alt}">` : match);
+    html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+    html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    html = html.replace(/__([^_]+)__/g, "<u>$1</u>");
+    html = html.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+    html = html.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+    return html.replace(/\n/g, "<br>");
+  }
+
   function encode(value) {
     return btoa(unescape(encodeURIComponent(JSON.stringify(value))));
   }
@@ -219,5 +242,5 @@ const FlashTest = (() => {
   }
 
   function resultCode(result) { return `-----BEGIN FLASHTEST RESULT-----\nFT1:${encode(result)}\n-----END FLASHTEST RESULT-----`; }
-  return { csvText, download, id, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importRosterCsv, createResult, parseResultCode, resultCode, encoder, decoder };
+  return { csvText, download, id, imageSources, inlineMarkdown, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importRosterCsv, createResult, parseResultCode, resultCode, encoder, decoder };
 })();
