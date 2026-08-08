@@ -178,10 +178,21 @@
     $("#selection-actions").classList.toggle("hidden", !selectedCount);
     $("#selection-count").textContent = `${selectedCount} question${selectedCount === 1 ? "" : "s"} selected`;
   }
+  function cardImagePreview(value) {
+    const sources = FlashTest.imageSources(value, state.imageLibrary);
+    return sources.length ? `<div class="builder-image-preview">${sources.map((source) => `<img src="${source}" alt="">`).join("")}</div>` : "";
+  }
+  function cardImageControl(questionId, field, wrongIndex = "") {
+    return `<label class="builder-image-button" title="Add image"><span>Image</span><input type="file" accept="image/*" data-card-image-field="${field}" data-question-id="${questionId}" ${wrongIndex === "" ? "" : `data-answer-index="${wrongIndex}"`}></label>`;
+  }
+  function questionCard(question, index, selected) {
+    const wrongAnswers = question.wrongAnswers.map((answer, wrongIndex) => `<div class="builder-wrong-row"><textarea rows="2" data-card-field="wrong-answer" data-question-id="${question.id}" data-answer-index="${wrongIndex}" placeholder="Wrong answer ${wrongIndex + 1}">${escapeHtml(answer)}</textarea>${cardImageControl(question.id, "wrong-answer", wrongIndex)}<button class="icon-button" type="button" data-remove-card-wrong="${question.id}" data-answer-index="${wrongIndex}" aria-label="Remove wrong answer">×</button>${cardImagePreview(answer)}</div>`).join("");
+    return `<article class="builder-question-card"><header class="builder-question-header"><div class="builder-question-heading"><label class="select-question"><input type="checkbox" data-select-question="${question.id}" ${selected.has(question.id) ? "checked" : ""} aria-label="Select question"></label><strong>Question ${index + 1}</strong>${levelBadge(question.level)}</div><div class="builder-question-actions"><button class="icon-button" type="button" data-preview-question="${question.id}" aria-label="Preview question">◉</button><button class="icon-button" type="button" data-remove-question="${question.id}" aria-label="Remove question">×</button></div></header><label class="builder-field-label">Question<div class="builder-field-row"><textarea rows="3" data-card-field="question" data-question-id="${question.id}" placeholder="Question text">${escapeHtml(question.text)}</textarea>${cardImageControl(question.id, "question")}</div></label>${cardImagePreview(question.text)}<div class="builder-card-grid"><label class="builder-field-label">Level<input data-card-field="level" data-question-id="${question.id}" value="${escapeHtml(question.level)}" placeholder="Level"></label><label class="builder-field-label">Correct answer<div class="builder-field-row"><textarea rows="2" data-card-field="correct-answer" data-question-id="${question.id}" placeholder="Correct answer">${escapeHtml(question.correctAnswer)}</textarea>${cardImageControl(question.id, "correct-answer")}</div></label></div>${cardImagePreview(question.correctAnswer)}<div class="builder-wrong-section"><span class="builder-field-label">Wrong answers</span>${wrongAnswers}<button class="button secondary compact-button" type="button" data-add-card-wrong="${question.id}">Add wrong answer</button></div><label class="builder-field-label">Reference <span class="builder-optional">Optional</span><div class="builder-field-row"><textarea rows="2" data-card-field="reference" data-question-id="${question.id}" placeholder="Reference text">${escapeHtml(question.reference)}</textarea>${cardImageControl(question.id, "reference")}</div></label>${cardImagePreview(question.reference)}</article>`;
+  }
   function render() {
     const questions = visibleQuestions();
     const selected = selectedIds();
-    $("#questions").innerHTML = state.test.questions.length ? questions.length ? questions.map((question) => `<div class="question-row"><label class="select-question"><input type="checkbox" data-select-question="${question.id}" ${selected.has(question.id) ? "checked" : ""} aria-label="Select question"></label><div class="question-content"><strong>${FlashTest.inlineMarkdown(question.text, state.imageLibrary)}</strong><span>${levelBadge(question.level)}Correct: ${FlashTest.inlineMarkdown(question.correctAnswer, state.imageLibrary)}</span></div><div><button class="icon-button" data-preview-question="${question.id}" aria-label="Preview question">◉</button><button class="icon-button" data-remove-question="${question.id}" aria-label="Remove question">×</button></div></div>`).join("") : '<div class="empty">No questions match these filters.</div>' : '<div class="empty">Add the first question to begin.</div>';
+    $("#questions").innerHTML = state.test.questions.length ? questions.length ? questions.map((question, index) => questionCard(question, index, selected)).join("") : '<div class="empty">No questions match these filters.</div>' : '<div class="empty">Add the first question to begin.</div>';
     renderQuestionTools();
     $("#roster").innerHTML = state.roster.length ? state.roster.map((student) => {
       const assignment = assignmentFor(student.id);
@@ -435,7 +446,28 @@
   $("#clear-selection").addEventListener("click", () => { state.builder.selectedIds = []; state.builder.lastSelectedId = ""; render(); });
   $("#questions").addEventListener("change", (event) => {
     const id = event.target.dataset.selectQuestion;
-    if (!id) return;
+    if (!id) {
+      if (!event.target.dataset.cardImageField) return;
+      const file = event.target.files[0];
+      if (!file) return;
+      const question = state.test.questions.find((item) => item.id === event.target.dataset.questionId);
+      const field = event.target.dataset.cardImageField;
+      const wrongIndex = Number(event.target.dataset.answerIndex);
+      if (!question || !file.type.startsWith("image/")) return show("#test-status", "Choose an image file only.", "error");
+      imageDataUrl(file).then((dataUrl) => {
+        const name = file.name;
+        state.imageLibrary[name] = dataUrl;
+        const reference = `[LOCAL:${name}]`;
+        if (field === "question") question.text = `${question.text}${question.text ? "\n" : ""}${reference}`;
+        else if (field === "correct-answer") question.correctAnswer = `${question.correctAnswer}${question.correctAnswer ? "\n" : ""}${reference}`;
+        else if (field === "reference") question.reference = `${question.reference}${question.reference ? "\n" : ""}${reference}`;
+        else if (field === "wrong-answer" && Number.isInteger(wrongIndex)) question.wrongAnswers[wrongIndex] = `${question.wrongAnswers[wrongIndex]}${question.wrongAnswers[wrongIndex] ? "\n" : ""}${reference}`;
+        save();
+        render();
+        show("#test-status", `Added ${escapeHtml(name)} to the image library and attached it to Question ${state.test.questions.indexOf(question) + 1}.`);
+      }).catch((error) => show("#test-status", escapeHtml(error.message), "error"));
+      return;
+    }
     const ids = selectedIds();
     if (event.shiftKey && state.builder.lastSelectedId) {
       const visible = visibleQuestions().map((question) => question.id);
@@ -447,11 +479,35 @@
     state.builder.lastSelectedId = id;
     render();
   });
+  $("#questions").addEventListener("input", (event) => {
+    const field = event.target.dataset.cardField;
+    if (!field) return;
+    const question = state.test.questions.find((item) => item.id === event.target.dataset.questionId);
+    if (!question) return;
+    if (field === "question") question.text = event.target.value;
+    else if (field === "correct-answer") question.correctAnswer = event.target.value;
+    else if (field === "reference") question.reference = event.target.value;
+    else if (field === "level") question.level = event.target.value;
+    else if (field === "wrong-answer") question.wrongAnswers[Number(event.target.dataset.answerIndex)] = event.target.value;
+    save();
+  });
   $("#questions").addEventListener("click", (event) => {
     const previewId = event.target.dataset.previewQuestion;
     if (previewId) return openPreview(state.test.questions.filter((question) => question.id === previewId));
     const removeId = event.target.dataset.removeQuestion;
     if (removeId) { state.test.questions = state.test.questions.filter((question) => question.id !== removeId); save(); render(); }
+    const addWrongId = event.target.dataset.addCardWrong;
+    if (addWrongId) {
+      const question = state.test.questions.find((item) => item.id === addWrongId);
+      if (question) { question.wrongAnswers.push(""); save(); render(); }
+    }
+    const removeWrongId = event.target.dataset.removeCardWrong;
+    if (removeWrongId) {
+      const question = state.test.questions.find((item) => item.id === removeWrongId);
+      const wrongIndex = Number(event.target.dataset.answerIndex);
+      if (question && question.wrongAnswers.length > 1) { question.wrongAnswers.splice(wrongIndex, 1); save(); render(); }
+      else if (question) show("#test-status", "A question needs at least one wrong answer.", "error");
+    }
   });
   function updateSelectedQuestions(change) {
     const ids = selectedIds();
