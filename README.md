@@ -11,12 +11,14 @@ Both applications are static files and work on GitHub Pages without a server or 
 
 1. Open the Author app and save the test details.
 2. Add multiple-choice questions manually or import a FlashQuiz CSV deck, then preview the full test or an individual question without creating a student record.
-3. Add roster entries.
+3. Add roster entries individually or import a CSV roster. Existing emails are skipped, so imports safely merge into an existing roster without altering issued assignments.
 4. Generate protected student packages. FlashTest creates one AES-GCM-encrypted `.ftest` file and a unique password for each roster entry, then makes an author-only tracking CSV available for download.
 5. The student opens only the Student app, loads their package, enters the separately supplied password, completes the test, and sends the `FT1:` completion code to the instructor.
 6. The instructor pastes the code into the Author app. It is accepted only when the package assignment, test, and student identity match that browser's author record, then it is regraded from the original test answer key.
 
 Send the package and its password through separate channels where practical. Keep the tracking CSV private: it contains each student's generated password and assignment ID.
+
+> **Current workflow note:** generating packages again replaces the active assignment records for the current test. Download the tracking CSV and import all expected result codes before regenerating packages. Do not remove a roster entry after issuing its package: the author app needs that entry to match and grade the student's returned code.
 
 ## Importing FlashQuiz CSV Decks
 
@@ -33,6 +35,12 @@ Level names are retained for author reference. References and rich image cells a
 
 Use **Preview full test** to move through the complete assessment with randomized answer order, or use the preview control beside a question to open that question alone. Preview never creates a student package, result, attempt, or grade record.
 
+## Managing a Roster
+
+The Author app imports a CSV with a header row containing `Name` and `Email` (also accepts `Student Name`, `Full Name`, `Email Address`, and `Student Email`) or a two-column name/email CSV without headers. Imported rows merge with the current roster by email address; duplicate emails are skipped and existing assignments remain intact.
+
+Use **Download roster CSV** to export student name, email, assignment status (`Not issued`, `Issued`, or `Submitted`), and any submitted score. This is separate from the password-bearing assignment tracking CSV.
+
 ## Package Boundary
 
 The student receives a version 2 `FlashTest Encrypted Student Assignment` package. Its visible file contents contain only encryption metadata and ciphertext; the inner `FlashTest Student Assignment` is available only after password unlock. The Author app does not import either assignment format: it only creates assignments and accepts `FlashTest Student Result` codes. This keeps the standard application workflow separate and ensures a result code is useful only alongside the author-held test, roster, and assignment records.
@@ -47,11 +55,11 @@ After publishing the repository's `main` branch root with GitHub Pages, use:
 - `https://j-mathes.github.io/FlashTest/author/` for authoring and grading
 - `https://j-mathes.github.io/FlashTest/student/` for students
 
-Browser storage keeps initial author data on that browser only. Creating or unlocking protected packages uses the browser's Web Crypto API, which requires a secure context. GitHub Pages provides this through HTTPS; for local development, serve the files through `localhost` rather than relying on `file:` URLs.
+Author tests, rosters, assignment records, passwords, and imported results are stored only in that browser's `localStorage`; clear browser data only after exporting any required records. Creating or unlocking protected packages uses the browser's Web Crypto API, which requires a secure context. GitHub Pages provides this through HTTPS; for local development, serve the files through `localhost` rather than relying on `file:` URLs.
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests, FlashQuiz CSV deck import, no-record author previews of a complete test or a single question, roster entries, generated per-student AES-GCM-encrypted packages and passwords, author-only password-tracking CSV export, randomized student question order, timed test sessions, opaque result codes, and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, CSV/XLSX roster import/export, multi-device author records, rich media, reports, or charts.
+The first implemented slice supports hand-authored multiple-choice tests, FlashQuiz CSV deck import, no-record author previews of a complete test or a single question, manual and CSV roster import, roster status CSV export, generated per-student AES-GCM-encrypted packages and passwords, author-only password-tracking CSV export, randomized student question order, timed test sessions, opaque result codes, and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, XLSX roster import/export, multi-device author records, rich media, reports, or charts.
 
 ## License
 

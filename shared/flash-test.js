@@ -136,6 +136,23 @@ const FlashTest = (() => {
     return rows;
   }
 
+  function importRosterCsv(text) {
+    const rows = parseCsv(text);
+    if (!rows.length) throw new Error("The roster CSV file is empty.");
+    const headers = rows[0].map((value) => value.trim().toLowerCase());
+    const nameIndex = headers.findIndex((value) => value === "name" || value === "student name" || value === "full name");
+    const emailIndex = headers.findIndex((value) => value === "email" || value === "email address" || value === "student email");
+    const startIndex = nameIndex >= 0 && emailIndex >= 0 ? 1 : 0;
+    const students = [];
+    for (const row of rows.slice(startIndex)) {
+      const name = row[nameIndex >= 0 ? nameIndex : 0]?.trim();
+      const email = row[emailIndex >= 0 ? emailIndex : 1]?.trim().toLowerCase();
+      if (name && email) students.push({ name, email });
+    }
+    if (!students.length) throw new Error("No roster entries with a name and email address were found.");
+    return students;
+  }
+
   function importFlashQuizCsv(text) {
     const rows = parseCsv(text);
     if (!rows.length) throw new Error("The CSV file is empty.");
@@ -196,5 +213,5 @@ const FlashTest = (() => {
   }
 
   function resultCode(result) { return `FT1:${encode(result)}`; }
-  return { csvText, download, id, packageAssignment, parseStudentAssignment, importFlashQuizCsv, createResult, parseResultCode, resultCode, encoder, decoder };
+  return { csvText, download, id, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importRosterCsv, createResult, parseResultCode, resultCode, encoder, decoder };
 })();

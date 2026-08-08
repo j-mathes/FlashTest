@@ -6,11 +6,29 @@
 
   function save() { localStorage.setItem("flashtest_author_v1", JSON.stringify(state)); }
   function load() { const stored = localStorage.getItem("flashtest_author_v1"); if (stored) Object.assign(state, JSON.parse(stored)); }
+  function assignmentFor(studentId) { return state.assignments.find((assignment) => assignment.studentId === studentId); }
+  function resultFor(assignmentId) { return state.results.find((result) => result.assignmentId === assignmentId); }
+  function addRosterStudents(entries) {
+    let added = 0;
+    let skipped = 0;
+    for (const entry of entries) {
+      if (state.roster.some((student) => student.email === entry.email)) { skipped += 1; continue; }
+      state.roster.push({ id: FlashTest.id("student"), name: entry.name, email: entry.email });
+      added += 1;
+    }
+    return { added, skipped };
+  }
   function render() {
     $("#questions").innerHTML = state.test.questions.length ? state.test.questions.map((question, index) => `<div class="question-row"><div><strong>${index + 1}. ${escapeHtml(question.text)}</strong><span>${question.level ? `${escapeHtml(question.level)} · ` : ""}Correct: ${escapeHtml(question.correctAnswer)}</span></div><div><button class="icon-button" data-preview-question="${question.id}" aria-label="Preview question">◉</button><button class="icon-button" data-remove-question="${question.id}" aria-label="Remove question">×</button></div></div>`).join("") : '<div class="empty">Add the first question to begin.</div>';
-    $("#roster").innerHTML = state.roster.length ? state.roster.map((student) => `<div class="roster-row"><div><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(student.email)}</span></div><button class="icon-button" data-remove-student="${student.id}" aria-label="Remove student">×</button></div>`).join("") : '<div class="empty">No students added yet.</div>';
+    $("#roster").innerHTML = state.roster.length ? state.roster.map((student) => {
+      const assignment = assignmentFor(student.id);
+      const result = assignment && resultFor(assignment.assignmentId);
+      const status = result ? `Submitted · ${result.score}%` : assignment ? "Issued" : "Not issued";
+      return `<div class="roster-row"><div><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(student.email)} · ${status}</span></div><button class="icon-button" data-remove-student="${student.id}" aria-label="Remove student">×</button></div>`;
+    }).join("") : '<div class="empty">No students added yet.</div>';
     $("#results").innerHTML = state.results.length ? state.results.map((result) => `<div class="result-row"><div><strong>${escapeHtml(result.student.name)}: ${result.score}%</strong><span>${escapeHtml(result.student.email)} · ${result.correct}/${result.total} correct</span></div></div>`).join("") : '<div class="empty">No submitted results yet.</div>';
     $("#download-tracking").disabled = !state.assignments.length;
+    $("#download-roster").disabled = !state.roster.length;
   }
 
   $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.feedback = $("#test-feedback").value; save(); show("#test-status", "Test settings saved in this browser."); });
@@ -67,7 +85,43 @@
   $("#preview-previous").addEventListener("click", () => { state.preview.index -= 1; renderPreview(); });
   $("#preview-next").addEventListener("click", () => { state.preview.index += 1; renderPreview(); });
   $("#close-preview").addEventListener("click", () => $("#preview-panel").classList.add("hidden"));
-  $("#add-student").addEventListener("click", () => { const name = $("#student-name").value.trim(), email = $("#student-email").value.trim().toLowerCase(); if (!name || !email) return show("#package-status", "Enter a student name and email address.", "error"); if (state.roster.some((student) => student.email === email)) return show("#package-status", "Each roster email must be unique.", "error"); state.roster.push({ id: FlashTest.id("student"), name, email }); $("#student-name").value = ""; $("#student-email").value = ""; save(); render(); });
+  $("#add-student").addEventListener("click", () => {
+    const name = $("#student-name").value.trim();
+    const email = $("#student-email").value.trim().toLowerCase();
+    if (!name || !email) return show("#roster-status", "Enter a student name and email address.", "error");
+    const { added } = addRosterStudents([{ name, email }]);
+    if (!added) return show("#roster-status", "Each roster email must be unique.", "error");
+    $("#student-name").value = "";
+    $("#student-email").value = "";
+    save();
+    render();
+    show("#roster-status", "Student added to the roster.");
+  });
+  $("#import-roster").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      const { added, skipped } = addRosterStudents(FlashTest.importRosterCsv(await file.text()));
+      if (!added) throw new Error("Every entry in this roster is already present.");
+      save();
+      render();
+      show("#roster-status", `Added ${added} student${added === 1 ? "" : "s"}${skipped ? `; skipped ${skipped} duplicate email${skipped === 1 ? "" : "s"}` : ""}. Existing assignments were preserved.`);
+    } catch (error) {
+      show("#roster-status", escapeHtml(error.message), "error");
+    } finally {
+      event.target.value = "";
+    }
+  });
+  $("#download-roster").addEventListener("click", () => {
+    const rows = [["Student Name", "Student Email", "Assignment Status", "Score"]];
+    for (const student of state.roster) {
+      const assignment = assignmentFor(student.id);
+      const result = assignment && resultFor(assignment.assignmentId);
+      rows.push([student.name, student.email, result ? "Submitted" : assignment ? "Issued" : "Not issued", result ? `${result.score}%` : ""]);
+    }
+    FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-roster.csv`, FlashTest.csvText(rows), "text/csv");
+    show("#roster-status", "Roster status CSV downloaded.");
+  });
   $("#roster").addEventListener("click", (event) => { const id = event.target.dataset.removeStudent; if (id) { state.roster = state.roster.filter((student) => student.id !== id); save(); render(); } });
   $("#generate-packages").addEventListener("click", async () => {
     if (!state.test.questions.length || !state.roster.length) return show("#package-status", "Add at least one question and one student first.", "error");
