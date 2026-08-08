@@ -6,6 +6,35 @@
 
   function save() { localStorage.setItem("flashtest_author_v1", JSON.stringify(state)); }
   function load() { const stored = localStorage.getItem("flashtest_author_v1"); if (stored) Object.assign(state, JSON.parse(stored)); }
+  function resetBuilder() { return { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" }; }
+  function syncTestInputs() {
+    $("#test-title").value = state.test.title;
+    $("#test-time").value = state.test.timeLimitMinutes;
+    $("#test-attempts").value = state.test.allowedAttempts;
+    $("#test-feedback").value = state.test.feedback;
+    $("#test-info-card").value = state.test.infoCard;
+  }
+  function authorBackup() {
+    return {
+      format: "FlashTest Author Backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      data: { test: state.test, roster: state.roster, assignments: state.assignments, results: state.results }
+    };
+  }
+  function restoreAuthorBackup(backup) {
+    if (backup?.format !== "FlashTest Author Backup" || backup.version !== 1) throw new Error("This is not a supported FlashTest author backup.");
+    const data = backup.data;
+    if (!data?.test || !Array.isArray(data.test.questions) || !Array.isArray(data.roster) || !Array.isArray(data.assignments) || !Array.isArray(data.results)) {
+      throw new Error("This author backup is missing required workspace data.");
+    }
+    Object.assign(state, { test: data.test, roster: data.roster, assignments: data.assignments, results: data.results, preview: { questions: [], index: 0 }, builder: resetBuilder() });
+    state.test.allowedAttempts ??= 1;
+    state.test.infoCard ??= "";
+    save();
+    syncTestInputs();
+    render();
+  }
   async function importExcelRows(data) {
     if (!globalThis.XLSX) throw new Error("XLSX import requires the SheetJS library. Connect to the internet and reload the Author app.");
     const workbook = XLSX.read(data, { type: "array" });
@@ -126,6 +155,21 @@
   }
 
   $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.feedback = $("#test-feedback").value; state.test.infoCard = $("#test-info-card").value.trim(); save(); show("#test-status", "Test settings saved in this browser."); });
+  $("#download-backup").addEventListener("click", () => {
+    FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-author-backup.json`, JSON.stringify(authorBackup(), null, 2));
+    show("#backup-status", "Private author backup downloaded. It includes assignment passwords and imported results.");
+  });
+  $("#import-backup").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      const backup = JSON.parse(await file.text());
+      if (!confirm("Restore this author backup and replace the current local test, roster, assignments, and results?")) return;
+      restoreAuthorBackup(backup);
+      show("#backup-status", "Author backup restored in this browser.");
+    } catch (error) { show("#backup-status", escapeHtml(error.message), "error"); }
+    finally { event.target.value = ""; }
+  });
   function deckRows(questions = state.test.questions) {
     const wrongAnswerCount = Math.max(0, ...questions.map((question) => question.wrongAnswers.length));
     const rows = [];
@@ -456,5 +500,5 @@
       show("#result-status", escapeHtml(error.message), "error");
     }
   });
-  load(); state.test.allowedAttempts ??= 1; state.test.infoCard ??= ""; state.builder ??= { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" }; $("#test-title").value = state.test.title; $("#test-time").value = state.test.timeLimitMinutes; $("#test-attempts").value = state.test.allowedAttempts; $("#test-feedback").value = state.test.feedback; $("#test-info-card").value = state.test.infoCard; render();
+  load(); state.test.allowedAttempts ??= 1; state.test.infoCard ??= ""; state.builder ??= resetBuilder(); syncTestInputs(); render();
 })();
