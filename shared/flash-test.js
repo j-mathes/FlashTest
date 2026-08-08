@@ -37,7 +37,7 @@ const FlashTest = (() => {
 
   function inlineMarkdown(value, imageLibrary = {}) {
     let html = escapeHtml(resolveLocalImages(value, imageLibrary));
-    html = html.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, source) => isImageSource(source.replace(/&amp;/g, "&")) ? `<img class="inline-image" src="${source}" alt="${alt}">` : match);
+    html = html.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, source) => isImageSource(source.replace(/&amp;/g, "&")) ? `<img class="inline-image zoomable-image" src="${source}" alt="${alt}">` : match);
     html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
     html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     html = html.replace(/__([^_]+)__/g, "<u>$1</u>");
@@ -89,6 +89,68 @@ const FlashTest = (() => {
     return Array.from(values, (value) => alphabet[value % alphabet.length]).join("");
   }
 
+  function profilesKey(role) { return `flashtest_${role}_profiles_v1`; }
+  function activeProfileKey(role) { return `flashtest_${role}_active_profile_v1`; }
+  function preferencesKey(role) { return `flashtest_${role}_preferences_v1`; }
+  function profiles(role) {
+    const saved = JSON.parse(localStorage.getItem(profilesKey(role)) || "[]");
+    if (saved.length) return saved;
+    const initial = [{ id: "default", name: "Default" }];
+    localStorage.setItem(profilesKey(role), JSON.stringify(initial));
+    return initial;
+  }
+  function activeProfile(role) {
+    const available = profiles(role);
+    const activeId = localStorage.getItem(activeProfileKey(role));
+    return available.find((profile) => profile.id === activeId) || available[0];
+  }
+  function createProfile(role, name) {
+    const label = String(name || "").trim();
+    if (!label) throw new Error("Enter a profile name.");
+    if (profiles(role).some((profile) => profile.name.toLowerCase() === label.toLowerCase())) throw new Error("A profile with that name already exists.");
+    const profile = { id: id("profile"), name: label };
+    localStorage.setItem(profilesKey(role), JSON.stringify([...profiles(role), profile]));
+    return profile;
+  }
+  function setActiveProfile(role, profileId) {
+    if (!profiles(role).some((profile) => profile.id === profileId)) throw new Error("This profile is not available.");
+    localStorage.setItem(activeProfileKey(role), profileId);
+  }
+  function preferences(role) {
+    return { theme: "light", questionFontSize: "medium", questionFontFamily: "serif", answerFontSize: "medium", answerFontFamily: "serif", ...JSON.parse(localStorage.getItem(preferencesKey(role)) || "{}") };
+  }
+  function savePreferences(role, values) {
+    const next = { ...preferences(role), ...values };
+    localStorage.setItem(preferencesKey(role), JSON.stringify(next));
+    return next;
+  }
+  function applyPreferences(role) {
+    const values = preferences(role);
+    document.documentElement.dataset.theme = values.theme;
+    document.documentElement.style.setProperty("--question-font-size", { small: "1.35rem", medium: "clamp(1.55rem, 3vw, 2.2rem)", large: "clamp(1.8rem, 3.6vw, 2.7rem)" }[values.questionFontSize] || "clamp(1.55rem, 3vw, 2.2rem)");
+    document.documentElement.style.setProperty("--answer-font-size", { small: ".88rem", medium: "1rem", large: "1.15rem" }[values.answerFontSize] || "1rem");
+    document.documentElement.style.setProperty("--question-font-family", values.questionFontFamily === "sans" ? "system-ui, sans-serif" : values.questionFontFamily === "mono" ? "ui-monospace, Consolas, monospace" : "Georgia, 'Times New Roman', serif");
+    document.documentElement.style.setProperty("--answer-font-family", values.answerFontFamily === "sans" ? "system-ui, sans-serif" : values.answerFontFamily === "mono" ? "ui-monospace, Consolas, monospace" : "Georgia, 'Times New Roman', serif");
+  }
+  function enableImageLightbox() {
+    if (document.querySelector("#image-lightbox")) return;
+    const lightbox = document.createElement("div");
+    lightbox.id = "image-lightbox";
+    lightbox.className = "image-lightbox hidden";
+    lightbox.innerHTML = '<button type="button" class="image-lightbox-close" aria-label="Close enlarged image">Close</button><img alt="">';
+    const close = () => lightbox.classList.add("hidden");
+    lightbox.addEventListener("click", (event) => { if (event.target === lightbox || event.target.matches(".image-lightbox-close")) close(); });
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
+    document.addEventListener("click", (event) => {
+      const image = event.target.closest("img.zoomable-image, .builder-image-preview img");
+      if (!image) return;
+      lightbox.querySelector("img").src = image.currentSrc || image.src;
+      lightbox.querySelector("img").alt = image.alt || "Enlarged image";
+      lightbox.classList.remove("hidden");
+    });
+    document.body.appendChild(lightbox);
+  }
+
   async function derivePackageKey(password, salt) {
     if (!crypto.subtle) throw new Error("Password-protected packages require Web Crypto. Use a modern browser over HTTPS or GitHub Pages.");
     const material = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveKey"]);
@@ -115,6 +177,7 @@ const FlashTest = (() => {
         title: test.title,
         timeLimitMinutes: Number(test.timeLimitMinutes) || 0,
         allowedAttempts: Number(test.allowedAttempts) || 0,
+        allowResume: Boolean(test.allowResume),
         feedback: test.feedback,
         infoCard: test.infoCard || "",
         imageLibrary: { ...(test.imageLibrary || {}) },
@@ -283,5 +346,5 @@ const FlashTest = (() => {
   }
 
   function resultCode(result) { return `-----BEGIN FLASHTEST RESULT-----\nFT1:${encode(result)}\n-----END FLASHTEST RESULT-----`; }
-  return { csvText, download, downloadBlob, downloadXlsx, id, imageSources, inlineMarkdown, localImageSource, resolveLocalImages, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importFlashQuizDeckRows, importRosterCsv, importRosterRows, createResult, parseResultCode, resultCode, encoder, decoder };
+  return { activeProfile, applyPreferences, createProfile, csvText, download, downloadBlob, downloadXlsx, enableImageLightbox, id, imageSources, inlineMarkdown, localImageSource, preferences, resolveLocalImages, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importFlashQuizDeckRows, importRosterCsv, importRosterRows, createResult, parseResultCode, resultCode, savePreferences, setActiveProfile, profiles, encoder, decoder };
 })();

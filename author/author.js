@@ -1,7 +1,9 @@
 (() => {
-  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [], testCatalog: [], activeTestId: FlashTest.id("workspace"), preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } };
+  const defaultState = () => ({ test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, allowResume: false, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [], testCatalog: [], activeTestId: FlashTest.id("workspace"), preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } });
+  const state = defaultState();
   let activeEditorField = null;
   let activeAuthorTab = "authoring";
+  let authorProfileId = FlashTest.activeProfile("author").id;
   const $ = (selector) => document.querySelector(selector);
   const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
   const show = (selector, message, kind = "ok") => { $(selector).innerHTML = `<div class="status ${kind}">${message}</div>`; };
@@ -29,8 +31,10 @@
     if (index >= 0) state.testCatalog[index] = record;
     else state.testCatalog.push(record);
   }
-  function save() { syncActiveTestRecord(); localStorage.setItem("flashtest_author_v1", JSON.stringify(state)); }
-  function load() { const stored = localStorage.getItem("flashtest_author_v1"); if (stored) Object.assign(state, JSON.parse(stored)); }
+  function authorStorageKey() { return authorProfileId === "default" ? "flashtest_author_v1" : `flashtest_author_v1_${authorProfileId}`; }
+  function save() { syncActiveTestRecord(); localStorage.setItem(authorStorageKey(), JSON.stringify(state)); }
+  function load() { const stored = localStorage.getItem(authorStorageKey()); if (stored) Object.assign(state, JSON.parse(stored)); }
+  function resetState() { Object.keys(state).forEach((key) => delete state[key]); Object.assign(state, defaultState()); }
   function resetBuilder() { return { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" }; }
   function applyWorkspace(workspace) {
     Object.assign(state, clone(workspace), { preview: { questions: [], index: 0 }, builder: resetBuilder() });
@@ -54,7 +58,7 @@
   function newTestWorkspace() {
     save();
     state.activeTestId = FlashTest.id("workspace");
-    applyWorkspace({ test: { id: FlashTest.id("test"), title: "Untitled test", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [] });
+    applyWorkspace({ test: { id: FlashTest.id("test"), title: "Untitled test", timeLimitMinutes: 20, allowedAttempts: 1, allowResume: false, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [] });
     syncTestInputs();
     save();
     render();
@@ -95,6 +99,7 @@
     $("#test-title").value = state.test.title;
     $("#test-time").value = state.test.timeLimitMinutes;
     $("#test-attempts").value = state.test.allowedAttempts;
+    $("#test-allow-resume").checked = Boolean(state.test.allowResume);
     $("#test-feedback").value = state.test.feedback;
     $("#test-info-card").value = state.test.infoCard;
   }
@@ -156,6 +161,31 @@
       images[name] = await imageDataUrl(new Blob([await entry.async("arraybuffer")], { type: imageMimeType(name) }));
     }
     return images;
+  }
+  function imageExtension(dataUrl, name) {
+    if (/\.(png|jpe?g|gif|webp|svg)$/i.test(name)) return name;
+    const type = dataUrl.match(/^data:image\/([^;]+);/i)?.[1]?.replace("jpeg", "jpg") || "png";
+    return `${name}.${type}`;
+  }
+  async function importImageLibraryZip(file) {
+    if (!globalThis.JSZip) throw new Error("Image-library ZIP import requires JSZip. Connect to the internet and reload the Author app.");
+    const images = await archiveImages(await JSZip.loadAsync(await file.arrayBuffer()));
+    const names = Object.keys(images);
+    if (!names.length) throw new Error("This ZIP does not contain supported image files.");
+    Object.assign(state.imageLibrary, images);
+    save();
+    render();
+    show("#image-status", `Imported ${names.length} image${names.length === 1 ? "" : "s"} into the local library.`);
+  }
+  async function downloadImageLibraryZip() {
+    if (!globalThis.JSZip) throw new Error("Image-library ZIP export requires JSZip. Connect to the internet and reload the Author app.");
+    const archive = new JSZip();
+    for (const [name, dataUrl] of Object.entries(state.imageLibrary)) {
+      const source = String(dataUrl).match(/^data:[^;]+;base64,(.+)$/i);
+      if (source) archive.file(`images/${imageExtension(dataUrl, name)}`, source[1], { base64: true });
+    }
+    archive.file("manifest.txt", "FlashTest image library bundle\n");
+    FlashTest.downloadBlob(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-image-library.zip`, await archive.generateAsync({ type: "blob" }));
   }
   async function importDeck(file) {
     if (!/\.zip$/i.test(file.name)) {
@@ -288,6 +318,15 @@
       const updated = record.updatedAt ? new Date(record.updatedAt).toLocaleString() : "Not yet saved";
       return `<article class="test-library-item ${active ? "active" : ""}"><div><strong>${escapeHtml(record.title)}</strong><span>${workspace.test.questions.length} questions · ${workspace.roster.length} students · ${workspace.assignments.length} assignments · ${workspace.results.length} results</span><small>Saved ${escapeHtml(updated)}</small></div><div class="test-library-actions">${active ? '<span class="current-test-label">Current</span>' : `<button class="button secondary compact-button" type="button" data-open-test="${record.id}">Open</button>`}<button class="button secondary compact-button" type="button" data-export-authored-test="${record.id}">Export</button><button class="button secondary compact-button" type="button" data-duplicate-test="${record.id}">Duplicate</button><button class="button danger compact-button" type="button" data-delete-test="${record.id}" ${records.length < 2 ? "disabled" : ""}>Delete</button></div></article>`;
     }).join("") || '<div class="empty">No saved tests yet.</div>';
+    $("#test-library-list").querySelectorAll(".test-library-item").forEach((item, index) => {
+      const record = records[index];
+      if (!record) return;
+      const label = document.createElement("label");
+      label.className = "combine-test-choice";
+      label.innerHTML = `<input type="checkbox" data-combine-test="${record.id}" ${combineTestIds.has(record.id) ? "checked" : ""}> Combine`;
+      item.querySelector(".test-library-actions")?.prepend(label);
+    });
+    $("#combine-tests").disabled = combineTestIds.size < 2;
   }
   function cardImagePreview(value) {
     const sources = FlashTest.imageSources(value, state.imageLibrary);
@@ -335,7 +374,7 @@
     renderQuestionAnalytics();
   }
 
-  $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.feedback = $("#test-feedback").value; state.test.infoCard = $("#test-info-card").value.trim(); save(); show("#test-status", "Test settings saved in this browser."); });
+  $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.allowResume = $("#test-allow-resume").checked; state.test.feedback = $("#test-feedback").value; state.test.infoCard = $("#test-info-card").value.trim(); save(); show("#test-status", "Test settings saved in this browser."); });
   $("#new-test").addEventListener("click", newTestWorkspace);
   $("#test-library-list").addEventListener("click", (event) => {
     const openId = event.target.dataset.openTest;
@@ -351,6 +390,14 @@
     const deleteId = event.target.dataset.deleteTest;
     if (deleteId) deleteSavedTest(deleteId);
   });
+  $("#test-library-list").addEventListener("change", (event) => {
+    const testId = event.target.dataset.combineTest;
+    if (!testId) return;
+    if (event.target.checked) combineTestIds.add(testId);
+    else combineTestIds.delete(testId);
+    $("#combine-tests").disabled = combineTestIds.size < 2;
+  });
+  $("#combine-tests").addEventListener("click", combineSelectedTests);
   $("#import-authored-test").addEventListener("change", async (event) => {
     const file = event.target.files[0];
     if (!file) return;
@@ -437,11 +484,6 @@
       show("#test-status", "FlashQuiz-compatible deck XLS downloaded.");
     } catch (error) { show("#test-status", escapeHtml(error.message), "error"); }
   });
-  function imageExtension(dataUrl, name) {
-    if (/\.(png|jpe?g|gif|webp|svg)$/i.test(name)) return name;
-    const type = dataUrl.match(/^data:image\/([^;]+);/i)?.[1]?.replace("jpeg", "jpg") || "png";
-    return `${name}.${type}`;
-  }
   $("#download-bundle").addEventListener("click", async () => {
     if (!globalThis.JSZip) return show("#test-status", "Bundle export requires JSZip. Connect to the internet and reload the Author app.", "error");
     try {
@@ -699,6 +741,13 @@
     updateSelectedQuestions((ids) => state.test.questions.forEach((question) => { if (ids.has(question.id)) question.level = level; }));
     $("#selected-level").value = "";
   });
+  const splitSelectedButton = document.createElement("button");
+  splitSelectedButton.className = "button secondary";
+  splitSelectedButton.type = "button";
+  splitSelectedButton.id = "split-selected-test";
+  splitSelectedButton.textContent = "Create test from selected";
+  $("#set-selected-level").insertAdjacentElement("afterend", splitSelectedButton);
+  splitSelectedButton.addEventListener("click", () => createTestFromQuestions(selectedQuestions(), `Split: ${state.test.title}`));
   $("#remove-selected").addEventListener("click", () => updateSelectedQuestions((ids) => { state.test.questions = state.test.questions.filter((question) => !ids.has(question.id)); }));
   $("#import-images").addEventListener("change", async (event) => {
     const files = [...event.target.files];
@@ -724,6 +773,76 @@
     save();
     render();
   });
+  $("#import-image-zip").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try { await importImageLibraryZip(file); }
+    catch (error) { show("#image-status", escapeHtml(error.message), "error"); }
+    finally { event.target.value = ""; }
+  });
+  $("#download-image-zip").addEventListener("click", async () => {
+    try {
+      await downloadImageLibraryZip();
+      show("#image-status", "Image-library ZIP downloaded.");
+    } catch (error) { show("#image-status", escapeHtml(error.message), "error"); }
+  });
+  function createTestFromQuestions(questions, title) {
+    if (!questions.length) return show("#test-status", "Select at least one question before creating a new test.", "error");
+    save();
+    state.activeTestId = FlashTest.id("workspace");
+    applyWorkspace({ test: { ...clone(state.test), id: FlashTest.id("test"), title, questions: clone(questions) }, imageLibrary: clone(state.imageLibrary), levelSettings: clone(state.levelSettings), savedFilters: [], roster: [], assignments: [], results: [] });
+    syncTestInputs();
+    save();
+    render();
+    setAuthorTab("management");
+    show("#test-library-status", `Created ${escapeHtml(state.test.title)} with ${questions.length} question${questions.length === 1 ? "" : "s"}.`);
+  }
+  const combineTestIds = new Set();
+  function replaceLocalReferences(value, renamed) {
+    return Object.entries(renamed).reduce((text, [from, to]) => text.replace(new RegExp(`\\[LOCAL:${from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]`, "gi"), `[LOCAL:${to}]`), String(value || ""));
+  }
+  function mergeSourceImages(destination, source) {
+    const renamed = {};
+    for (const [name, dataUrl] of Object.entries(source.imageLibrary || {})) {
+      let target = name;
+      let suffix = 2;
+      while (destination.imageLibrary[target] && destination.imageLibrary[target] !== dataUrl) {
+        const match = name.match(/^(.*?)(\.[^.]+)?$/);
+        target = `${match[1]}-${suffix}${match[2] || ""}`;
+        suffix += 1;
+      }
+      destination.imageLibrary[target] = dataUrl;
+      if (target !== name) renamed[name] = target;
+    }
+    if (!Object.keys(renamed).length) return;
+    source.test.infoCard = replaceLocalReferences(source.test.infoCard, renamed);
+    source.test.questions.forEach((question) => {
+      ["text", "correctAnswer", "reference"].forEach((field) => { question[field] = replaceLocalReferences(question[field], renamed); });
+      question.wrongAnswers = question.wrongAnswers.map((answer) => replaceLocalReferences(answer, renamed));
+    });
+  }
+  function combineSelectedTests() {
+    const records = state.testCatalog.filter((record) => combineTestIds.has(record.id));
+    if (records.length < 2) return show("#test-library-status", "Select at least two tests to combine.", "error");
+    const workspace = { test: { ...clone(records[0].workspace.test), id: FlashTest.id("test"), title: `Combined: ${records.map((record) => record.title).join(" + ")}`, questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [] };
+    const seen = new Set();
+    records.forEach((record) => {
+      const source = clone(record.workspace);
+      mergeSourceImages(workspace, source);
+      Object.entries(source.levelSettings || {}).forEach(([level, settings]) => { workspace.levelSettings[level] ??= settings; });
+      source.test.questions.forEach((question) => {
+        const fingerprint = JSON.stringify([question.text, question.correctAnswer, question.wrongAnswers, question.level, question.reference]);
+        if (!seen.has(fingerprint)) { seen.add(fingerprint); workspace.test.questions.push(question); }
+      });
+    });
+    state.activeTestId = FlashTest.id("workspace");
+    applyWorkspace(workspace);
+    combineTestIds.clear();
+    syncTestInputs();
+    save();
+    render();
+    show("#test-library-status", `Created combined test with ${state.test.questions.length} unique questions.`);
+  }
   async function imageAvailable(source) {
     if (/^data:image\//i.test(source)) return true;
     return new Promise((resolve) => { const image = new Image(); const timeout = setTimeout(() => resolve(false), 5000); image.onload = () => { clearTimeout(timeout); resolve(true); }; image.onerror = () => { clearTimeout(timeout); resolve(false); }; image.src = source; });
@@ -998,5 +1117,32 @@
       show("#result-status", escapeHtml(error.message), "error");
     }
   });
-  load(); state.test.allowedAttempts ??= 1; state.test.infoCard ??= ""; state.imageLibrary ??= {}; state.levelSettings ??= {}; state.savedFilters ??= []; state.testCatalog ??= []; state.activeTestId ??= FlashTest.id("workspace"); state.builder = { ...resetBuilder(), ...state.builder }; syncActiveTestRecord(); save(); syncTestInputs(); render(); setAuthorTab(activeAuthorTab);
+  function openAuthorSettings() {
+    const current = FlashTest.preferences("author");
+    const active = FlashTest.activeProfile("author");
+    const overlay = document.createElement("div");
+    overlay.className = "settings-overlay";
+    overlay.innerHTML = `<form class="settings-dialog"><div class="settings-heading"><h2>Author preferences</h2><button class="icon-button" type="button" data-close-settings aria-label="Close preferences">×</button></div><label>Profile<select id="author-profile-select">${FlashTest.profiles("author").map((profile) => `<option value="${profile.id}" ${profile.id === active.id ? "selected" : ""}>${escapeHtml(profile.name)}</option>`).join("")}</select></label><label>New profile<input id="new-author-profile" placeholder="Profile name"></label><div class="field-grid"><label>Theme<select id="author-theme"><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Question font<select id="author-question-font"><option value="serif">Serif</option><option value="sans">Sans serif</option><option value="mono">Monospace</option></select></label><label>Question size<select id="author-question-size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label><label>Answer font<select id="author-answer-font"><option value="serif">Serif</option><option value="sans">Sans serif</option><option value="mono">Monospace</option></select></label><label>Answer size<select id="author-answer-size"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label></div><div class="actions"><button class="button" type="submit">Save preferences</button></div></form>`;
+    document.body.appendChild(overlay);
+    $("#author-theme").value = current.theme;
+    $("#author-question-font").value = current.questionFontFamily;
+    $("#author-question-size").value = current.questionFontSize;
+    $("#author-answer-font").value = current.answerFontFamily;
+    $("#author-answer-size").value = current.answerFontSize;
+    overlay.addEventListener("click", (event) => { if (event.target === overlay || event.target.closest("[data-close-settings]")) overlay.remove(); });
+    overlay.querySelector("form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      try {
+        let profileId = $("#author-profile-select").value;
+        const newName = $("#new-author-profile").value.trim();
+        if (newName) profileId = FlashTest.createProfile("author", newName).id;
+        FlashTest.savePreferences("author", { theme: $("#author-theme").value, questionFontFamily: $("#author-question-font").value, questionFontSize: $("#author-question-size").value, answerFontFamily: $("#author-answer-font").value, answerFontSize: $("#author-answer-size").value });
+        FlashTest.applyPreferences("author");
+        if (profileId !== authorProfileId) { save(); FlashTest.setActiveProfile("author", profileId); location.reload(); return; }
+        overlay.remove();
+      } catch (error) { show("#test-status", escapeHtml(error.message), "error"); }
+    });
+  }
+  $("#open-author-settings").addEventListener("click", openAuthorSettings);
+  load(); state.test.allowedAttempts ??= 1; state.test.allowResume ??= false; state.test.infoCard ??= ""; state.imageLibrary ??= {}; state.levelSettings ??= {}; state.savedFilters ??= []; state.testCatalog ??= []; state.activeTestId ??= FlashTest.id("workspace"); state.builder = { ...resetBuilder(), ...state.builder }; syncActiveTestRecord(); save(); syncTestInputs(); render(); setAuthorTab(activeAuthorTab); FlashTest.applyPreferences("author"); FlashTest.enableImageLightbox(); if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

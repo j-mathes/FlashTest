@@ -29,7 +29,7 @@ The Author workspace has four tabs. Every saved local test has its own questions
 
 ### Test Management and Portability
 
-Use **Test management** to keep multiple authored tests in this browser.
+Use **Test management** to keep multiple authored tests in this browser. Duplicate a test to make an editable copy without issued assignments or results. Select two or more tests and use **Combine selected tests** to create a new authored workspace containing their unique questions, level settings, and image libraries; class, assignment, and grade data are never combined. Same-named but different local images are renamed safely in the combined test.
 
 - **FlashTest Authored Test** export is one self-contained JSON file. It includes test settings, questions, the information card, level settings, saved filters, and the complete local image library. Images are stored as embedded data URLs, so they do not need to accompany the JSON as separate files.
 - It intentionally excludes roster entries, student packages, passwords, results, grades, and reports. Importing it creates a new local test workspace.
@@ -39,7 +39,7 @@ The authored-test JSON is separate from both FlashQuiz deck bundles and student 
 
 ### Tests and Questions
 
-Set an optional time limit and allowed-attempt limit. Use `0` allowed attempts for no local limit. Choose what students see after submission:
+Set an optional time limit and allowed-attempt limit. Use `0` allowed attempts for no local limit. Enable **Allow students to save and resume on this browser** when an assignment may be paused; this option is copied into newly generated packages. Choose what students see after submission:
 
 | Feedback policy | Student sees after submission |
 |---|---|
@@ -56,13 +56,13 @@ The optional **Pre-test information card** appears after package unlock and befo
 
 Search questions, answers, references, and levels; filter by one or more levels, missing levels, or missing images. Save a filter for reuse. Check individual questions, or Shift+click a checkbox to select a range; **Select shown** selects every question matching the active filters.
 
-Selected questions can be assigned a level or removed in bulk. Use the level manager to give each level a persistent color. Preview the whole test or an individual question without creating an attempt, package, result, or grade.
+Selected questions can be assigned a level or removed in bulk, exported, packaged, or turned into a new authored test with **Create test from selected**. Use the level manager to give each level a persistent color. Preview the whole test or an individual question without creating an attempt, package, result, or grade.
 
 ### Text and Images
 
 Question, answer, reference, and information-card fields support `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `__underline__`, line breaks, HTTPS image URLs, Base64 `data:image/...` URLs, Markdown images, and local-image references such as `[LOCAL:diagram.png]`.
 
-Add local images to the image library, then insert their reference into the focused authoring field. Local images are stored in this browser and included in authored-test exports, author backups, FlashQuiz bundle exports, and encrypted student packages. The missing-image filter checks HTTPS and local-library images at authoring time.
+Add local images to the image library, then insert their reference into the focused authoring field. Use **Import image-library ZIP** and **Download image-library ZIP** to move image collections separately from decks. Local images are stored in this browser and included in authored-test exports, author backups, FlashQuiz bundle exports, and encrypted student packages. Click rendered images to open a full-screen lightbox. The missing-image filter checks HTTPS and local-library images at authoring time.
 
 ## Importing and Exporting
 
@@ -104,7 +104,7 @@ Create packages for the full test, the questions currently shown by the Question
 
 Each student receives a version 2 `FlashTest Encrypted Student Assignment` `.ftest` package and a unique 16-character password. Packages use AES-256-GCM with a random salt and initialization vector and a PBKDF2-SHA-256-derived key with 310,000 iterations. Generate individual files or a ZIP of all packages. Package ZIPs contain no passwords; download the author-only tracking file separately.
 
-The Student app unlocks a package, shows its information card, randomizes question and answer order, and counts down any time limit. When time expires, FlashTest automatically submits the answers completed so far. Students cannot save and resume an in-progress test.
+The Student app unlocks a package, shows its information card, randomizes question and answer order, and counts down any time limit. When time expires, FlashTest automatically submits the answers completed so far. If the instructor enabled resume before generating the package, students can **Save and exit** and later resume that assignment from the next unanswered question in the same browser and student profile. The saved snapshot retains the original timer start time, so elapsed time continues to count. Resume is unavailable when the instructor did not enable it, browser storage is cleared, the profile changes, or the student uses another device.
 
 The app records attempts in that browser only. It disables a package after its configured limit, but clearing browser storage or changing browser/device can bypass this control. The author workspace keeps every accepted attempt and uses the highest attempt number for roster status and final grades; a later submission time breaks ties.
 
@@ -124,9 +124,11 @@ Removing a roster entry with an issued package or result requires confirmation a
 
 ## Storage and Limits
 
-Author data is stored only in this browser's `localStorage`. Back up before clearing browser data or moving to another device. Student attempt records are also browser-local.
+Author data is stored only in this browser's `localStorage`. Back up before clearing browser data or moving to another device. Student attempt records and optional resume snapshots are also browser-local.
 
-FlashTest is intentionally assessment-focused rather than a full FlashQuiz clone: it does not provide FlashQuiz flashcard mode, user profiles, learner session resume, theme/font preferences, image-library group ZIP management, deck split/combine tools, or PWA installation. Its additional assessment features are separate author/student apps, named rosters, encrypted student packages, result matching and regrading, grade exports, and assignment-scoped reports.
+Both apps provide local named profiles and separate appearance preferences for light/dark theme, question/answer font family, and question/answer size. Author profiles keep separate local test workspaces; student profiles keep separate resume snapshots. Profiles are local browser organization, not authentication, and they do not transfer data between devices.
+
+Author and Student are separately installable Progressive Web Apps. Install the Author app from `/author/` and the Student app from `/student/`; each has its own manifest and service-worker scope. FlashTest remains assessment-focused rather than a full FlashQuiz clone: it does not provide FlashQuiz flashcard mode or learner-oriented retry-incorrect rounds. Its additional assessment features are separate author/student apps, named rosters, encrypted student packages, result matching and regrading, grade exports, and assignment-scoped reports.
 
 Browser-only encryption and local controls prevent casual package inspection, but cannot reliably prevent answer extraction after unlock, identity fraud, timer manipulation, modified result codes, or cross-device retakes. Use a server-side assessment system when those controls are required.
 

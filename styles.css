@@ -10,12 +10,30 @@
   --coral: #dd6b56;
   --blue: #2d6389;
   --shadow: 0 18px 45px rgba(20, 52, 46, .12);
+  --question-font-size: clamp(1.55rem, 3vw, 2.2rem);
+  --answer-font-size: 1rem;
+  --question-font-family: Georgia, "Times New Roman", serif;
+  --answer-font-family: Georgia, "Times New Roman", serif;
   font-family: Georgia, "Times New Roman", serif;
+}
+
+:root[data-theme="dark"] {
+  --ink: #edf5ef;
+  --muted: #b7c7bb;
+  --canvas: #17231f;
+  --surface: #20302b;
+  --line: #456057;
+  --forest: #0c211d;
+  --green: #66bf91;
+  --gold: #f3c968;
+  --coral: #f18a78;
+  --blue: #6aaed6;
+  --shadow: 0 18px 45px rgba(0, 0, 0, .3);
 }
 
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); background: var(--canvas); }
-button, input, textarea { font: inherit; }
+button, input, textarea, select { font: inherit; }
 button { cursor: pointer; }
 
 .portal-page { min-height: 100vh; background: linear-gradient(130deg, #e1ece4 0%, #f4f3ed 48%, #f6dfad 100%); }
@@ -59,13 +77,15 @@ h1 { max-width: 760px; margin-bottom: 22px; font-size: clamp(2.8rem, 7vw, 5.8rem
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .field-full { grid-column: 1 / -1; }
 label { display: grid; gap: 6px; font-size: .84rem; font-weight: 700; }
-input, textarea { width: 100%; padding: 10px 11px; color: var(--ink); background: #fbfcf9; border: 1px solid #c7d0c9; border-radius: 4px; }
+input, textarea, select { width: 100%; padding: 10px 11px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
 textarea { min-height: 92px; line-height: 1.4; resize: vertical; }
 input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3px solid rgba(45, 99, 137, .35); outline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 17px; }
 .button { padding: 10px 14px; color: white; background: var(--forest); border: 1px solid var(--forest); border-radius: 4px; font-weight: 700; }
 .button:hover { background: #0e2924; }
 .button.secondary { color: var(--forest); background: white; }
+.header-button { padding: 4px 7px; color: white; background: transparent; border: 1px solid rgba(255,255,255,.45); border-radius: 3px; font-size: .78rem; font-weight: 700; }
+.header-button:hover { background: rgba(255,255,255,.14); }
 .file-button { display: inline-flex; align-items: center; width: auto; cursor: pointer; }
 .file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .button.warning { color: var(--ink); background: var(--gold); border-color: var(--gold); }
@@ -149,8 +169,10 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3p
 .question-number { margin-bottom: 12px; color: var(--green); font-family: ui-monospace, Consolas, monospace; font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .question-level { display: inline-block; margin: -3px 0 12px; padding: 4px 8px; color: #0d553f; background: #e1f2e7; border-radius: 3px; font-family: ui-monospace, Consolas, monospace; font-size: .75rem; font-weight: 700; }
 .test-question { font-size: clamp(1.55rem, 3vw, 2.2rem); font-weight: 500; line-height: 1.16; }
+.test-question { font-size: var(--question-font-size); font-family: var(--question-font-family); }
 .answers { display: grid; gap: 10px; margin: 24px 0; }
 .answer { display: flex; align-items: center; gap: 12px; padding: 15px; text-align: left; background: white; border: 1px solid var(--line); border-radius: 5px; }
+.answer { font-family: var(--answer-font-family); font-size: var(--answer-font-size); }
 .answer:hover, .answer.selected { border-color: var(--green); background: #edf7f0; }
 .inline-image { display: block; width: auto; max-width: min(100%, 620px); max-height: 340px; margin: 10px 0; border: 1px solid var(--line); border-radius: 4px; object-fit: contain; }
 .preview-reference { padding: 12px; color: var(--muted); background: #f8faf7; border-left: 3px solid var(--gold); line-height: 1.45; }
@@ -172,6 +194,21 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3p
 .performance-correct { background: var(--green); }
 .performance-incorrect { background: var(--coral); }
 .hidden { display: none !important; }
+.checkbox-label { display: flex; align-items: center; gap: 8px; font-size: .84rem; }
+.checkbox-label input, .combine-test-choice input { width: auto; }
+.combine-test-choice { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: .72rem; font-weight: 700; }
+.student-head-actions { display: flex; align-items: center; gap: 12px; }
+.settings-overlay, .image-lightbox { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(5, 15, 12, .7); }
+.settings-dialog { width: min(620px, 100%); max-height: calc(100vh - 40px); overflow: auto; padding: 24px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 7px; box-shadow: var(--shadow); }
+.settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 15px; }
+.settings-heading h2 { margin: 0; font-size: 1.35rem; }
+.image-lightbox { cursor: zoom-out; }
+.image-lightbox img { max-width: min(100%, 1100px); max-height: calc(100vh - 80px); object-fit: contain; box-shadow: var(--shadow); }
+.image-lightbox-close { position: fixed; top: 18px; right: 18px; padding: 8px 10px; color: white; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.45); border-radius: 3px; font-weight: 700; }
+
+:root[data-theme="dark"] .panel, :root[data-theme="dark"] .test-library-item, :root[data-theme="dark"] .question-row, :root[data-theme="dark"] .roster-row, :root[data-theme="dark"] .result-row, :root[data-theme="dark"] .builder-question-card, :root[data-theme="dark"] .analytics-item, :root[data-theme="dark"] .answer, :root[data-theme="dark"] .feedback-item { background: var(--surface); }
+:root[data-theme="dark"] .button.secondary { color: var(--ink); background: #294139; }
+:root[data-theme="dark"] .level-manager-row, :root[data-theme="dark"] .saved-filter-row, :root[data-theme="dark"] .image-library-row, :root[data-theme="dark"] .inline-image-tools, :root[data-theme="dark"] .info-card, :root[data-theme="dark"] .feedback-panel, :root[data-theme="dark"] .preview-reference { background: #293b35; }
 
 @media (max-width: 760px) {
   .portal { padding-top: 9vh; }
