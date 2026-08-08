@@ -303,22 +303,36 @@
     } catch (error) { show("#roster-status", escapeHtml(error.message), "error"); }
   });
   $("#roster").addEventListener("click", (event) => { const id = event.target.dataset.removeStudent; if (id) { state.roster = state.roster.filter((student) => student.id !== id); save(); render(); } });
-  $("#generate-packages").addEventListener("click", async () => {
+  function packageFilename(student) { return `${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${student.email.replace(/[^a-z0-9]+/gi, "-")}.ftest`; }
+  async function generatePackages(addPackage) {
     if (!state.test.questions.length || !state.roster.length) return show("#package-status", "Add at least one question and one student first.", "error");
     try {
       const assignments = [];
       for (const student of state.roster) {
         const { package: assignmentPackage, record } = await FlashTest.packageAssignment({ test: state.test, student });
-        FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${student.email.replace(/[^a-z0-9]+/gi, "-")}.ftest`, JSON.stringify(assignmentPackage));
+        await addPackage(packageFilename(student), JSON.stringify(assignmentPackage));
         assignments.push(record);
       }
       state.assignments = assignments;
       save();
       render();
-      show("#package-status", `${state.assignments.length} protected package${state.assignments.length === 1 ? "" : "s"} downloaded. Download the tracking CSV before distributing passwords.`);
+      return assignments.length;
     } catch (error) {
       show("#package-status", escapeHtml(error.message), "error");
+      return 0;
     }
+  }
+  $("#generate-packages").addEventListener("click", async () => {
+    const count = await generatePackages(async (filename, content) => FlashTest.download(filename, content));
+    if (count) show("#package-status", `${count} protected package${count === 1 ? "" : "s"} downloaded. Download the tracking CSV before distributing passwords.`);
+  });
+  $("#generate-packages-zip").addEventListener("click", async () => {
+    if (!globalThis.JSZip) return show("#package-status", "ZIP generation requires JSZip. Connect to the internet and reload the Author app.", "error");
+    const archive = new JSZip();
+    const count = await generatePackages(async (filename, content) => archive.file(filename, content));
+    if (!count) return;
+    FlashTest.downloadBlob(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-student-packages.zip`, await archive.generateAsync({ type: "blob" }));
+    show("#package-status", `${count} protected package${count === 1 ? "" : "s"} downloaded in a ZIP. Download the tracking CSV or XLSX separately; passwords are not included in the ZIP.`);
   });
   function trackingRows() {
     const rows = [["Student Name", "Student Email", "Test", "Assignment ID", "Password", "Issued At"]];

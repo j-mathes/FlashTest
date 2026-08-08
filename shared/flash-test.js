@@ -38,8 +38,12 @@ const FlashTest = (() => {
   }
 
   function download(filename, text, type = "application/json") {
+    downloadBlob(filename, new Blob([text], { type }));
+  }
+
+  function downloadBlob(filename, blob) {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([text], { type }));
+    link.href = URL.createObjectURL(blob);
     link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -261,5 +265,5 @@ const FlashTest = (() => {
   }
 
   function resultCode(result) { return `-----BEGIN FLASHTEST RESULT-----\nFT1:${encode(result)}\n-----END FLASHTEST RESULT-----`; }
-  return { csvText, download, downloadXlsx, id, imageSources, inlineMarkdown, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importFlashQuizDeckRows, importRosterCsv, importRosterRows, createResult, parseResultCode, resultCode, encoder, decoder };
+  return { csvText, download, downloadBlob, downloadXlsx, id, imageSources, inlineMarkdown, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importFlashQuizDeckRows, importRosterCsv, importRosterRows, createResult, parseResultCode, resultCode, encoder, decoder };
 })();
