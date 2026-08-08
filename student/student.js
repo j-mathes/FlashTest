@@ -1,11 +1,21 @@
 (() => {
   const $ = (selector) => document.querySelector(selector);
-  const state = { assignment: null, packageText: "", questions: [], index: 0, answers: [], startedAt: 0, selected: null, timer: null };
+  const state = { assignment: null, packageText: "", questions: [], index: 0, answers: [], startedAt: 0, selected: null, timer: null, attemptNumber: 0 };
   const show = (selector, message, kind = "error") => { $(selector).innerHTML = `<div class="status ${kind}">${message}</div>`; };
   const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
   const switchTo = (selector) => { ["#load-screen", "#start-screen", "#test-screen", "#complete-screen"].forEach((screen) => $(screen).classList.toggle("hidden", screen !== selector)); };
   const shuffle = (items) => [...items].sort(() => crypto.getRandomValues(new Uint32Array(1))[0] / 0xffffffff - .5);
   function formatTime(milliseconds) { const seconds = Math.max(0, Math.ceil(milliseconds / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; }
+  function attemptKey() { return `flashtest_attempts_${state.assignment.assignmentId}`; }
+  function completedAttempts() { return JSON.parse(localStorage.getItem(attemptKey()) || "[]"); }
+  function updateAttemptStatus() {
+    const used = completedAttempts().length;
+    const allowed = Number(state.assignment.test.allowedAttempts) || 0;
+    const available = !allowed || used < allowed;
+    state.attemptNumber = used + 1;
+    $("#begin-test").disabled = !available;
+    $("#attempt-status").textContent = allowed ? (available ? `Attempt ${state.attemptNumber} of ${allowed}` : `All ${allowed} allowed attempts have been completed on this browser.`) : `Attempt ${state.attemptNumber}; no local attempt limit.`;
+  }
   function updateTimer() { const minutes = state.assignment.test.timeLimitMinutes; if (!minutes) return; const remaining = minutes * 60000 - (Date.now() - state.startedAt); $("#timer").textContent = formatTime(remaining); if (remaining <= 0) complete(); }
   function renderQuestion() { const question = state.questions[state.index]; state.selected = null; $("#question-number").textContent = `Question ${state.index + 1} of ${state.questions.length}`; $("#question-text").textContent = question.text; const choices = shuffle([question.correctAnswer, ...question.wrongAnswers]); $("#answers").innerHTML = choices.map((choice, index) => `<button class="answer" data-choice="${encodeURIComponent(choice)}"><span class="choice-tag">${String.fromCharCode(65 + index)}</span><span>${choice}</span></button>`).join(""); $("#next-question").disabled = true; }
   $("#package-file").addEventListener("change", async (event) => {
@@ -24,6 +34,7 @@
       state.assignment = await FlashTest.parseStudentAssignment(state.packageText, password);
       $("#assignment-title").textContent = state.assignment.test.title;
       $("#assignment-student").textContent = `Assigned to ${state.assignment.student.name} (${state.assignment.student.email})`;
+      updateAttemptStatus();
       switchTo("#start-screen");
     } catch (error) {
       show("#load-status", error.message);
@@ -50,6 +61,6 @@
       return `<article class="feedback-item ${row.correct ? "correct" : "incorrect"}"><strong>${index + 1}. ${outcome}</strong>${details}</article>`;
     }).join("");
   }
-  function complete() { if (!state.assignment || $("#complete-screen").classList.contains("hidden") === false) return; clearInterval(state.timer); $("#timer").classList.add("hidden"); const result = FlashTest.createResult(state.assignment, state.answers, { startedAt: new Date(state.startedAt).toISOString(), durationMs: Date.now() - state.startedAt }); const code = FlashTest.resultCode(result); $("#completion-code").value = code; const feedback = state.assignment.test.feedback; $("#completion-message").textContent = feedback === "none" ? "Your instructor controls feedback for this test. Copy the complete block, including its BEGIN and END lines, into an email." : "Your result has been recorded. Copy the complete block, including its BEGIN and END lines, into an email to your instructor."; renderFeedback(); switchTo("#complete-screen"); }
+  function complete() { if (!state.assignment || $("#complete-screen").classList.contains("hidden") === false) return; clearInterval(state.timer); $("#timer").classList.add("hidden"); const result = FlashTest.createResult(state.assignment, state.answers, { startedAt: new Date(state.startedAt).toISOString(), durationMs: Date.now() - state.startedAt }, state.attemptNumber); const attempts = completedAttempts(); attempts.push({ number: state.attemptNumber, completedAt: result.submittedAt, resultId: result.resultId }); localStorage.setItem(attemptKey(), JSON.stringify(attempts)); const code = FlashTest.resultCode(result); $("#completion-code").value = code; const feedback = state.assignment.test.feedback; $("#completion-message").textContent = feedback === "none" ? "Your instructor controls feedback for this test. Copy the complete block, including its BEGIN and END lines, into an email." : "Your result has been recorded. Copy the complete block, including its BEGIN and END lines, into an email to your instructor."; renderFeedback(); switchTo("#complete-screen"); }
   $("#copy-code").addEventListener("click", async () => { await navigator.clipboard.writeText($("#completion-code").value); show("#completion-status", "Completion code copied. Send it to your instructor.", "ok"); });
 })();

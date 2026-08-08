@@ -1,5 +1,5 @@
 (() => {
-  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, feedback: "score", questions: [] }, roster: [], assignments: [], results: [], preview: { questions: [], index: 0 } };
+  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", questions: [] }, roster: [], assignments: [], results: [], preview: { questions: [], index: 0 } };
   const $ = (selector) => document.querySelector(selector);
   const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
   const show = (selector, message, kind = "ok") => { $(selector).innerHTML = `<div class="status ${kind}">${message}</div>`; };
@@ -31,7 +31,7 @@
     $("#download-roster").disabled = !state.roster.length;
   }
 
-  $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.feedback = $("#test-feedback").value; save(); show("#test-status", "Test settings saved in this browser."); });
+  $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.feedback = $("#test-feedback").value; save(); show("#test-status", "Test settings saved in this browser."); });
   $("#import-deck").addEventListener("change", async (event) => {
     const file = event.target.files[0];
     if (!file) return;
@@ -170,5 +170,5 @@
       show("#result-status", escapeHtml(error.message), "error");
     }
   });
-  load(); $("#test-title").value = state.test.title; $("#test-time").value = state.test.timeLimitMinutes; $("#test-feedback").value = state.test.feedback; render();
+  load(); state.test.allowedAttempts ??= 1; $("#test-title").value = state.test.title; $("#test-time").value = state.test.timeLimitMinutes; $("#test-attempts").value = state.test.allowedAttempts; $("#test-feedback").value = state.test.feedback; render();
 })();

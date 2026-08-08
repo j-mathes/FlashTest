@@ -9,7 +9,7 @@ Both applications are static files and work on GitHub Pages without a server or 
 
 ## Initial Workflow
 
-1. Open the Author app and save the test details.
+1. Open the Author app and save the test details, including an optional time limit and allowed-attempt limit. Set allowed attempts to `0` for no local limit.
 2. Add multiple-choice questions manually or import a FlashQuiz CSV deck, then preview the full test or an individual question without creating a student record.
 3. Add roster entries individually or import a CSV roster. Existing emails are skipped, so imports safely merge into an existing roster without altering issued assignments.
 4. Generate protected student packages. FlashTest creates one AES-GCM-encrypted `.ftest` file and a unique password for each roster entry, then makes an author-only tracking CSV available for download.
@@ -19,6 +19,8 @@ Both applications are static files and work on GitHub Pages without a server or 
 Send the package and its password through separate channels where practical. Keep the tracking CSV private: it contains each student's generated password and assignment ID.
 
 > **Current workflow note:** generating packages again replaces the active assignment records for the current test. Download the tracking CSV and import all expected result codes before regenerating packages. Do not remove a roster entry after issuing its package: the author app needs that entry to match and grade the student's returned code.
+
+Test title, time limit, allowed attempts, questions, and feedback policy are copied into a package when it is generated. Changing those settings later does not modify packages already sent to students.
 
 ## Importing FlashQuiz CSV Decks
 
@@ -45,6 +47,12 @@ The author selects one feedback policy for each test. Feedback appears only afte
 | Question correctness | Score plus a correct/incorrect result for every question |
 | Correct answers and references | Question correctness, the student's answer, correct answer, and any imported reference text |
 | No feedback | No score or question feedback |
+
+## Attempt Limits
+
+The Author app packages the selected allowed-attempt limit with each student assignment. `1` is the initial default; use `0` for no local limit. Before starting, the Student app reports the next attempt number and disables the test after all allowed attempts have been completed in that browser. Every result code includes its attempt number.
+
+This is a local browser control only. Clearing browser storage or using another browser/device can bypass it; use a server-side validation service when reliable cross-device attempt enforcement is required.
 
 ## Sending Results
 
@@ -84,7 +92,7 @@ Author tests, rosters, assignment records, passwords, and imported results are s
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests, FlashQuiz CSV deck import, no-record author previews of a complete test or a single question, manual and CSV roster import, roster status CSV export, generated per-student AES-GCM-encrypted packages and passwords, author-only password-tracking CSV export, randomized student question order, timed test sessions, delimited result codes, and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, XLSX roster import/export, multi-device author records, rich media, reports, or charts.
+The first implemented slice supports hand-authored multiple-choice tests, FlashQuiz CSV deck import, no-record author previews of a complete test or a single question, configurable time and local attempt limits, manual and CSV roster import, roster status CSV export, generated per-student AES-GCM-encrypted packages and passwords, author-only password-tracking CSV export, randomized student question order, timed test sessions, delimited result codes, and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, XLSX roster import/export, multi-device author records, rich media, reports, or charts.
 
 ## License
 

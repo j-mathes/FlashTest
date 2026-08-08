@@ -63,6 +63,7 @@ const FlashTest = (() => {
         id: test.id,
         title: test.title,
         timeLimitMinutes: Number(test.timeLimitMinutes) || 0,
+        allowedAttempts: Number(test.allowedAttempts) || 0,
         feedback: test.feedback,
         questions: test.questions.map((question) => ({ ...question }))
       }
@@ -189,7 +190,7 @@ const FlashTest = (() => {
     return questions;
   }
 
-  function createResult(assignment, answers, timing) {
+  function createResult(assignment, answers, timing, attemptNumber) {
     return {
       format: "FlashTest Student Result",
       version: 1,
@@ -197,6 +198,7 @@ const FlashTest = (() => {
       assignmentId: assignment.assignmentId,
       testId: assignment.test.id,
       student: assignment.student,
+      attemptNumber,
       submittedAt: new Date().toISOString(),
       answers,
       timing
