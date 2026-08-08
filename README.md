@@ -107,6 +107,10 @@ After at least one result is imported, use **Download final grades CSV** or **Do
 
 The Author app shows a correct/incorrect bar for every question after results are imported. It uses only each student's latest accepted attempt and sorts questions by incorrect answers, putting the most commonly missed material first. The percentage uses answered responses as its denominator. Unanswered questions are reported separately and do not count as correct or incorrect.
 
+## Student Reports
+
+Each Result intake entry includes **Print report**. It opens a printable attempt report with the student identity, score, answers, correct answers, references, and only the questions issued in that assignment. Use the browser print dialog to print it or save it as a PDF. FlashTest does not generate a standalone PDF file.
+
 ## Package Boundary
 
 The student receives a version 2 `FlashTest Encrypted Student Assignment` package. Its visible file contents contain only encryption metadata and ciphertext; the inner `FlashTest Student Assignment` is available only after password unlock. The Author app does not import either assignment format: it only creates assignments and accepts `FlashTest Student Result` codes. This keeps the standard application workflow separate and ensures a result code is useful only alongside the author-held test, roster, and assignment records.
@@ -129,7 +133,7 @@ Author tests, rosters, assignment records, passwords, and imported results are s
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, references, safe inline formatting, and HTTPS/Base64 images; pre-test information cards; a searchable/filterable Question bank with missing-content diagnostics, selection, bulk level assignment, previews, and filtered exports; FlashQuiz CSV/XLSX/XLS and bundle ZIP deck import plus CSV/XLSX deck export; configurable time and local attempt limits; manual and CSV/XLSX/XLS roster import; roster status, assignment tracking, final-grade CSV/XLSX, and private author-backup JSON exports; full-test, level-filtered, or question-selected ZIP downloads of generated per-student AES-GCM-encrypted packages; latest-attempt question performance charts; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support a local image library, multi-device author records, rich media beyond inline image URLs, or individual PDF reports.
+The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, references, safe inline formatting, and HTTPS/Base64 images; pre-test information cards; a searchable/filterable Question bank with missing-content diagnostics, selection, bulk level assignment, previews, and filtered exports; FlashQuiz CSV/XLSX/XLS and bundle ZIP deck import plus CSV/XLSX deck export; configurable time and local attempt limits; manual and CSV/XLSX/XLS roster import; roster status, assignment tracking, final-grade CSV/XLSX, and private author-backup JSON exports; full-test, level-filtered, or question-selected ZIP downloads of generated per-student AES-GCM-encrypted packages; latest-attempt question performance charts; printable assignment-scoped student reports; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support a local image library, multi-device author records, rich media beyond inline image URLs, or direct standalone PDF generation.
 
 ## License
 

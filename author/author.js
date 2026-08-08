@@ -136,7 +136,7 @@
       const status = result ? `Submitted · ${result.score}%` : assignment ? "Issued" : "Not issued";
       return `<div class="roster-row"><div><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(student.email)} · ${status}</span></div><button class="icon-button" data-remove-student="${student.id}" aria-label="Remove student">×</button></div>`;
     }).join("") : '<div class="empty">No students added yet.</div>';
-    $("#results").innerHTML = state.results.length ? state.results.map((result) => `<div class="result-row"><div><strong>${escapeHtml(result.student.name)}: ${result.score}%</strong><span>${escapeHtml(result.student.email)} · attempt ${attemptNumber(result)} · ${result.correct}/${result.total} correct</span></div></div>`).join("") : '<div class="empty">No submitted results yet.</div>';
+    $("#results").innerHTML = state.results.length ? state.results.map((result) => `<div class="result-row"><div><strong>${escapeHtml(result.student.name)}: ${result.score}%</strong><span>${escapeHtml(result.student.email)} · attempt ${attemptNumber(result)} · ${result.correct}/${result.total} correct</span></div><button class="button secondary report-button" data-print-report="${result.resultId}">Print report</button></div>`).join("") : '<div class="empty">No submitted results yet.</div>';
     $("#download-tracking").disabled = !state.assignments.length;
     $("#download-tracking-xlsx").disabled = !state.assignments.length;
     $("#download-roster").disabled = !state.roster.length;
@@ -471,6 +471,33 @@
       FlashTest.downloadXlsx(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-final-grades.xlsx`, "Final grades", gradeRows());
       show("#result-status", "Final grades XLSX downloaded. It uses each student's latest accepted attempt.");
     } catch (error) { show("#result-status", escapeHtml(error.message), "error"); }
+  });
+  function reportQuestions(result) {
+    const assignment = state.assignments.find((item) => item.assignmentId === result.assignmentId);
+    const questionIds = assignment?.questionIds || state.test.questions.map((question) => question.id);
+    return state.test.questions.filter((question) => questionIds.includes(question.id));
+  }
+  function reportDocument(result) {
+    const answers = new Map(result.answers.map((answer) => [answer.questionId, answer.choice]));
+    const questions = reportQuestions(result);
+    const rows = questions.map((question, index) => {
+      const answer = answers.get(question.id);
+      const correct = answer === question.correctAnswer;
+      return `<article class="question ${correct ? "correct" : "incorrect"}"><p class="question-title">${index + 1}. ${FlashTest.inlineMarkdown(question.text)}</p><p><strong>Student answer:</strong> ${FlashTest.inlineMarkdown(answer || "No answer")}</p><p><strong>Correct answer:</strong> ${FlashTest.inlineMarkdown(question.correctAnswer)}</p>${question.reference ? `<p class="reference">${FlashTest.inlineMarkdown(question.reference)}</p>` : ""}</article>`;
+    }).join("");
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(state.test.title)} - ${escapeHtml(result.student.name)}</title><style>body{max-width:800px;margin:40px auto;padding:0 24px;color:#17231f;font-family:Georgia,serif;line-height:1.45}h1{margin-bottom:4px}.meta{color:#596661}.score{margin:24px 0;padding:16px;background:#eef5ef;border-left:4px solid #238568;font-size:1.15rem}.question{margin:16px 0;padding:14px;border:1px solid #d7ddd7;border-left:4px solid #d7ddd7}.question.correct{border-left-color:#238568}.question.incorrect{border-left-color:#dd6b56}.question-title{font-weight:700}.reference{padding:10px;background:#f8faf7}.inline-image{display:block;max-width:100%;max-height:340px;margin:10px 0;object-fit:contain}@media print{body{margin:0;max-width:none}.question{break-inside:avoid}}</style></head><body><h1>${escapeHtml(state.test.title)}</h1><p class="meta">${escapeHtml(result.student.name)} (${escapeHtml(result.student.email)}) · Attempt ${attemptNumber(result)} · Submitted ${escapeHtml(result.submittedAt)}</p><div class="score"><strong>Score:</strong> ${result.correct} of ${result.total} (${result.score}%)</div>${rows}</body></html>`;
+  }
+  $("#results").addEventListener("click", (event) => {
+    const resultId = event.target.dataset.printReport;
+    if (!resultId) return;
+    const result = state.results.find((item) => item.resultId === resultId);
+    if (!result) return;
+    const reportWindow = window.open("", "_blank");
+    if (!reportWindow) return show("#result-status", "Allow pop-ups for FlashTest to open the printable report.", "error");
+    reportWindow.document.write(reportDocument(result));
+    reportWindow.document.close();
+    reportWindow.focus();
+    reportWindow.print();
   });
   $("#import-result").addEventListener("click", () => {
     try {

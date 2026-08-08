@@ -79,6 +79,7 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3p
 .question-content { min-width: 0; flex: 1 1 auto; }
 .question-row strong, .roster-row strong, .result-row strong { display: block; }
 .question-row span, .roster-row span, .result-row span { display: block; color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: .75rem; }
+.report-button { flex: 0 0 auto; white-space: nowrap; }
 .icon-button { width: 33px; height: 33px; color: var(--coral); background: none; border: 0; border-radius: 3px; font-size: 1.25rem; }
 .icon-button:hover { background: #ffefeb; }
 .empty { padding: 18px; color: var(--muted); border: 1px dashed #b8c5ba; border-radius: 4px; text-align: center; }
