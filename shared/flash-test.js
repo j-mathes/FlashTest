@@ -114,7 +114,7 @@ const FlashTest = (() => {
         crypto: { kdf: "PBKDF2", iterations: 310000, hash: "SHA-256", cipher: "AES-GCM", salt: bytesToBase64(salt), iv: bytesToBase64(iv) },
         ciphertext: bytesToBase64(new Uint8Array(ciphertext))
       },
-      record: { assignmentId, studentId: student.id, testId: test.id, issuedAt, password, allowedAttempts: Number(test.allowedAttempts) || 0 }
+      record: { assignmentId, studentId: student.id, testId: test.id, issuedAt, password, allowedAttempts: Number(test.allowedAttempts) || 0, questionIds: test.questions.map((question) => question.id) }
     };
   }
 

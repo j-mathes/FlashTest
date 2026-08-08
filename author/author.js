@@ -47,6 +47,8 @@
       let incorrect = 0;
       let unanswered = 0;
       for (const result of results) {
+        const assignment = state.assignments.find((item) => item.assignmentId === result.assignmentId);
+        if (assignment?.questionIds && !assignment.questionIds.includes(question.id)) continue;
         const answer = result.answers.find((item) => item.questionId === question.id);
         if (!answer) unanswered += 1;
         else if (answer.choice === question.correctAnswer) correct += 1;
@@ -118,6 +120,8 @@
     $("#download-shown-deck-xlsx").disabled = !questions.length;
     $("#download-selected-deck").disabled = !selected.size;
     $("#download-selected-deck-xlsx").disabled = !selected.size;
+    $("#generate-shown-packages-zip").disabled = !questions.length || !state.roster.length;
+    $("#generate-selected-packages-zip").disabled = !selected.size || !state.roster.length;
     renderQuestionAnalytics();
   }
 
@@ -350,12 +354,12 @@
   });
   $("#roster").addEventListener("click", (event) => { const id = event.target.dataset.removeStudent; if (id) { state.roster = state.roster.filter((student) => student.id !== id); save(); render(); } });
   function packageFilename(student) { return `${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${student.email.replace(/[^a-z0-9]+/gi, "-")}.ftest`; }
-  async function generatePackages(addPackage) {
-    if (!state.test.questions.length || !state.roster.length) return show("#package-status", "Add at least one question and one student first.", "error");
+  async function generatePackages(questions, addPackage) {
+    if (!questions.length || !state.roster.length) return show("#package-status", "Add at least one question and one student first.", "error");
     try {
       const assignments = [];
       for (const student of state.roster) {
-        const { package: assignmentPackage, record } = await FlashTest.packageAssignment({ test: state.test, student });
+        const { package: assignmentPackage, record } = await FlashTest.packageAssignment({ test: { ...state.test, questions }, student });
         await addPackage(packageFilename(student), JSON.stringify(assignmentPackage));
         assignments.push(record);
       }
@@ -368,18 +372,23 @@
       return 0;
     }
   }
+  async function generatePackageZip(questions, scope) {
+    if (!globalThis.JSZip) return show("#package-status", "ZIP generation requires JSZip. Connect to the internet and reload the Author app.", "error");
+    const archive = new JSZip();
+    const count = await generatePackages(questions, async (filename, content) => archive.file(filename, content));
+    if (!count) return;
+    FlashTest.downloadBlob(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${scope}-student-packages.zip`, await archive.generateAsync({ type: "blob" }));
+    show("#package-status", `${count} protected package${count === 1 ? "" : "s"} for ${questions.length} question${questions.length === 1 ? "" : "s"} downloaded in a ZIP. Download the tracking CSV or XLSX separately; passwords are not included in the ZIP.`);
+  }
   $("#generate-packages").addEventListener("click", async () => {
-    const count = await generatePackages(async (filename, content) => FlashTest.download(filename, content));
+    const count = await generatePackages(state.test.questions, async (filename, content) => FlashTest.download(filename, content));
     if (count) show("#package-status", `${count} protected package${count === 1 ? "" : "s"} downloaded. Download the tracking CSV before distributing passwords.`);
   });
   $("#generate-packages-zip").addEventListener("click", async () => {
-    if (!globalThis.JSZip) return show("#package-status", "ZIP generation requires JSZip. Connect to the internet and reload the Author app.", "error");
-    const archive = new JSZip();
-    const count = await generatePackages(async (filename, content) => archive.file(filename, content));
-    if (!count) return;
-    FlashTest.downloadBlob(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-student-packages.zip`, await archive.generateAsync({ type: "blob" }));
-    show("#package-status", `${count} protected package${count === 1 ? "" : "s"} downloaded in a ZIP. Download the tracking CSV or XLSX separately; passwords are not included in the ZIP.`);
+    await generatePackageZip(state.test.questions, "full-test");
   });
+  $("#generate-shown-packages-zip").addEventListener("click", async () => generatePackageZip(visibleQuestions(), "shown-questions"));
+  $("#generate-selected-packages-zip").addEventListener("click", async () => generatePackageZip(selectedQuestions(), "selected-questions"));
   function trackingRows() {
     const rows = [["Student Name", "Student Email", "Test", "Assignment ID", "Password", "Issued At"]];
     for (const assignment of state.assignments) {
@@ -434,8 +443,11 @@
       if (submittedAttempt < 1 || (allowedAttempts && submittedAttempt > allowedAttempts)) throw new Error("This result's attempt number is outside the allowed range for its assignment.");
       if (state.results.some((item) => item.assignmentId === result.assignmentId && attemptNumber(item) === submittedAttempt)) throw new Error("A result for this attempt has already been imported.");
       const answerMap = new Map(result.answers.map((answer) => [answer.questionId, answer.choice]));
-      const correct = state.test.questions.filter((question) => answerMap.get(question.id) === question.correctAnswer).length;
-      const graded = { ...result, score: Math.round((correct / state.test.questions.length) * 100), correct, total: state.test.questions.length };
+      const assignedQuestionIds = assignment.questionIds || state.test.questions.map((question) => question.id);
+      const assignedQuestions = state.test.questions.filter((question) => assignedQuestionIds.includes(question.id));
+      if (!assignedQuestions.length) throw new Error("This assignment does not match any questions in the current author test.");
+      const correct = assignedQuestions.filter((question) => answerMap.get(question.id) === question.correctAnswer).length;
+      const graded = { ...result, score: Math.round((correct / assignedQuestions.length) * 100), correct, total: assignedQuestions.length };
       state.results.push(graded);
       save();
       render();
