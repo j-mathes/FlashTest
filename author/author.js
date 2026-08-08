@@ -6,13 +6,27 @@
 
   function save() { localStorage.setItem("flashtest_author_v1", JSON.stringify(state)); }
   function load() { const stored = localStorage.getItem("flashtest_author_v1"); if (stored) Object.assign(state, JSON.parse(stored)); }
-  async function importRows(file) {
-    if (!/\.xlsx?$/i.test(file.name)) return null;
+  async function importExcelRows(data) {
     if (!globalThis.XLSX) throw new Error("XLSX import requires the SheetJS library. Connect to the internet and reload the Author app.");
-    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const workbook = XLSX.read(data, { type: "array" });
     const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
     if (!firstSheet) throw new Error("The workbook does not contain a worksheet.");
     return XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
+  }
+  async function importRows(file) { return /\.xlsx?$/i.test(file.name) ? importExcelRows(await file.arrayBuffer()) : null; }
+  async function importDeck(file) {
+    if (!/\.zip$/i.test(file.name)) {
+      const rows = await importRows(file);
+      return rows ? FlashTest.importFlashQuizDeckRows(rows) : FlashTest.importFlashQuizDeck(await file.text());
+    }
+    if (!globalThis.JSZip) throw new Error("Bundle ZIP import requires JSZip. Connect to the internet and reload the Author app.");
+    const archive = await JSZip.loadAsync(await file.arrayBuffer());
+    const deckEntry = Object.values(archive.files).find((entry) => !entry.dir && /\.(csv|xlsx|xls)$/i.test(entry.name));
+    if (!deckEntry) throw new Error("This ZIP does not contain a FlashQuiz CSV or Excel deck.");
+    const extension = deckEntry.name.match(/\.(csv|xlsx|xls)$/i)[1].toLowerCase();
+    return extension === "csv"
+      ? FlashTest.importFlashQuizDeck(await deckEntry.async("text"))
+      : FlashTest.importFlashQuizDeckRows(await importExcelRows(await deckEntry.async("arraybuffer")));
   }
   function assignmentFor(studentId) { return state.assignments.find((assignment) => assignment.studentId === studentId); }
   function attemptNumber(result) { return Number(result.attemptNumber) || 1; }
@@ -127,8 +141,7 @@
     const file = event.target.files[0];
     if (!file) return;
     try {
-      const rows = await importRows(file);
-      const importedDeck = rows ? FlashTest.importFlashQuizDeckRows(rows) : FlashTest.importFlashQuizDeck(await file.text());
+      const importedDeck = await importDeck(file);
       state.test.questions = importedDeck.questions;
       state.test.infoCard = importedDeck.infoCard;
       state.assignments = [];
@@ -138,7 +151,7 @@
       $("#test-info-card").value = state.test.infoCard;
       save();
       render();
-      show("#test-status", `Imported ${importedDeck.questions.length} question${importedDeck.questions.length === 1 ? "" : "s"}${importedDeck.infoCard ? " and a pre-test information card" : ""}. Existing assignment and result records were cleared.`);
+      show("#test-status", `Imported ${importedDeck.questions.length} question${importedDeck.questions.length === 1 ? "" : "s"}${importedDeck.infoCard ? " and a pre-test information card" : ""}${/\.zip$/i.test(file.name) ? " from the bundle ZIP" : ""}. Existing assignment and result records were cleared.`);
     } catch (error) {
       show("#test-status", escapeHtml(error.message), "error");
     } finally {
