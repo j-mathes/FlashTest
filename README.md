@@ -54,9 +54,9 @@ The optional **Pre-test information card** appears after package unlock and befo
 
 ### Question Bank
 
-Search questions, answers, references, and levels; filter by one or more levels, missing levels, or missing images. Save a filter for reuse. Check individual questions, or Shift+click a checkbox to select a range; **Select shown** selects every question matching the active filters.
+Search questions, answers, references, and levels; filter by one or more levels, missing levels, or missing images. Level filters work independently: **All levels** selects every level, and question numbers keep their original test position while results are filtered. Save a filter for reuse. Check individual questions, or Shift+click a checkbox to select a range; **Select shown** selects every question matching the active filters.
 
-Selected questions can be assigned a level or removed in bulk, exported, packaged, or turned into a new authored test with **Create test from selected**. Use the level manager to give each level a persistent color. Preview the whole test or an individual question without creating an attempt, package, result, or grade.
+Selected questions can be assigned a level or removed in bulk, exported, packaged, or turned into a new authored test with **Create test from selected**. **Manage levels** opens a FlashQuiz-style dialog for adding, removing, renaming, and recoloring level definitions, plus assigning each level to **All Qs** or **Untagged** questions. Renaming a definition does not retag existing questions; use the assignment controls when needed. Preview the whole test or an individual question without creating an attempt, package, result, or grade.
 
 ### Text and Images
 

@@ -322,17 +322,83 @@
         && (!state.builder.missingImages || missingImageIds.has(question.id));
     });
   }
+  function knownLevels() {
+    return [...new Set([...state.test.questions.map((question) => question.level), ...Object.keys(state.levelSettings)].filter(Boolean))].sort((left, right) => left.localeCompare(right));
+  }
   function renderQuestionTools() {
-    const levels = [...new Set([...state.test.questions.map((question) => question.level), ...Object.keys(state.levelSettings)].filter(Boolean))].sort((left, right) => left.localeCompare(right));
+    const levels = knownLevels();
     const selected = new Set(state.builder.levels);
+    const allLevelsSelected = !selected.size || levels.every((level) => selected.has(level));
     const selectedCount = selectedIds().size;
-    $("#level-filters").innerHTML = levels.length ? `<button class="filter-button ${!selected.size ? "active" : ""}" type="button" data-filter-level="">All levels</button>${levels.map((level) => `<button class="filter-button ${selected.has(level) ? "active" : ""}" type="button" data-filter-level="${escapeHtml(level)}"><span class="filter-color" style="background:${levelColor(level)}"></span>${escapeHtml(level)}</button>`).join("")}` : '<span class="hint">Levels appear here after they are added.</span>';
+    $("#level-filters").innerHTML = levels.length ? `<button class="filter-button ${allLevelsSelected ? "active" : ""}" type="button" data-filter-level="">All levels</button>${levels.map((level) => `<button class="filter-button ${!selected.size || selected.has(level) ? "active" : ""}" type="button" data-filter-level="${escapeHtml(level)}"><span class="filter-color" style="background:${levelColor(level)}"></span>${escapeHtml(level)}</button>`).join("")}` : '<span class="hint">Levels appear here after they are added.</span>';
     $("#level-manager").innerHTML = levels.length ? levels.map((level) => `<div class="level-manager-row"><span>${levelBadge(level)}</span><span>${state.test.questions.filter((question) => question.level === level).length} questions</span><button class="icon-button" type="button" data-remove-level="${escapeHtml(level)}" aria-label="Remove level settings">×</button></div>`).join("") : '<div class="hint">Create a level to assign its color.</div>';
     $("#saved-filters").innerHTML = state.savedFilters.length ? state.savedFilters.map((filter) => `<div class="saved-filter-row"><button class="filter-button" type="button" data-apply-filter="${filter.id}">${escapeHtml(filter.name)}</button><button class="icon-button" type="button" data-remove-filter="${filter.id}" aria-label="Remove saved filter">×</button></div>`).join("") : '<div class="hint">Save the current question filters for later reuse.</div>';
     $("#filter-missing-levels").classList.toggle("active", state.builder.missingLevels);
     $("#filter-missing-images").classList.toggle("active", state.builder.missingImages);
     $("#selection-actions").classList.toggle("hidden", !selectedCount);
     $("#selection-count").textContent = `${selectedCount} question${selectedCount === 1 ? "" : "s"} selected`;
+  }
+  function openLevelManager() {
+    const palette = ["#6366f1", "#22c55e", "#f59e0b", "#ef4444", "#0ea5e9", "#ec4899"];
+    const draft = knownLevels().map((name, index) => ({ name, color: validColor(state.levelSettings[name]?.color || palette[index % palette.length]) }));
+    const overlay = document.createElement("div");
+    overlay.className = "settings-overlay";
+    overlay.innerHTML = `<section class="settings-dialog level-management-dialog" role="dialog" aria-modal="true" aria-labelledby="level-management-title"><div class="settings-heading"><h2 id="level-management-title">Manage levels</h2><button class="icon-button" type="button" data-close-level-manager aria-label="Close level manager">×</button></div><p class="hint">Define level names and colors for this test. Renaming a level definition does not change existing question tags.</p><div class="level-management-rows"></div><div class="actions"><button class="button secondary" type="button" data-add-level>+ Add level</button><button class="button" type="button" data-save-levels>Done</button></div></section>`;
+    const rows = () => overlay.querySelector(".level-management-rows");
+    const renderRows = () => {
+      rows().innerHTML = draft.length ? draft.map((level, index) => {
+        const assigned = state.test.questions.filter((question) => question.level === level.name).length;
+        return `<div class="level-management-row" data-level-index="${index}"><label class="level-color-control" title="Level color"><input type="color" value="${level.color}" data-level-color="${index}"></label><label class="level-name-control">Name<input value="${escapeHtml(level.name)}" placeholder="Level name" maxlength="40" data-level-name="${index}"></label><span class="level-management-badge" style="--level-color:${level.color};--level-ink:${contrastColor(level.color)}">${escapeHtml(level.name || "?")}</span><span class="level-management-count">${assigned} question${assigned === 1 ? "" : "s"}</span><button class="button secondary compact-button" type="button" data-assign-level="all" data-level-index="${index}">All Qs</button><button class="button secondary compact-button" type="button" data-assign-level="untagged" data-level-index="${index}">Untagged</button><button class="icon-button" type="button" data-delete-level="${index}" aria-label="Remove level">×</button></div>`;
+      }).join("") : '<div class="empty">No levels yet. Add one to begin.</div>';
+    };
+    const finish = () => {
+      const settings = {};
+      draft.forEach((level) => { const name = level.name.trim(); if (name) settings[name] = { color: validColor(level.color) }; });
+      state.levelSettings = settings;
+      save();
+      render();
+      overlay.remove();
+    };
+    document.body.appendChild(overlay);
+    renderRows();
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay || event.target.closest("[data-close-level-manager]")) { overlay.remove(); return; }
+      if (event.target.closest("[data-add-level]")) { draft.push({ name: "", color: palette[draft.length % palette.length] }); renderRows(); rows().lastElementChild?.querySelector("[data-level-name]")?.focus(); return; }
+      if (event.target.closest("[data-save-levels]")) { finish(); return; }
+      const deleteButton = event.target.closest("[data-delete-level]");
+      if (deleteButton) { draft.splice(Number(deleteButton.dataset.deleteLevel), 1); renderRows(); return; }
+      const assignButton = event.target.closest("[data-assign-level]");
+      if (!assignButton) return;
+      const level = draft[Number(assignButton.dataset.levelIndex)];
+      const name = level?.name.trim();
+      if (!name) return;
+      state.test.questions.forEach((question) => { if (assignButton.dataset.assignLevel === "all" || !question.level) question.level = name; });
+      renderRows();
+    });
+    overlay.addEventListener("input", (event) => {
+      const input = event.target;
+      const index = Number(input.dataset.levelName ?? input.dataset.levelColor);
+      if (!Number.isInteger(index) || !draft[index]) return;
+      if (input.dataset.levelName !== undefined) draft[index].name = input.value;
+      if (input.dataset.levelColor !== undefined) draft[index].color = validColor(input.value);
+      const row = input.closest(".level-management-row");
+      if (!row) return;
+      const level = draft[index];
+      const badge = row.querySelector(".level-management-badge");
+      badge.textContent = level.name || "?";
+      badge.style.setProperty("--level-color", level.color);
+      badge.style.setProperty("--level-ink", contrastColor(level.color));
+    });
+  }
+  function installLevelManager() {
+    $(".level-tools").classList.add("hidden");
+    $("#level-manager").classList.add("hidden");
+    const button = document.createElement("button");
+    button.className = "button secondary compact-button";
+    button.type = "button";
+    button.textContent = "Manage levels";
+    button.addEventListener("click", openLevelManager);
+    $("#level-filters").insertAdjacentElement("afterend", button);
   }
   function renderTestLibrary() {
     const records = [...state.testCatalog].sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt)));
@@ -366,7 +432,7 @@
   function render() {
     const questions = visibleQuestions();
     const selected = selectedIds();
-    $("#questions").innerHTML = state.test.questions.length ? questions.length ? questions.map((question, index) => questionCard(question, index, selected)).join("") : '<div class="empty">No questions match these filters.</div>' : '<div class="empty">Add the first question to begin.</div>';
+    $("#questions").innerHTML = state.test.questions.length ? questions.length ? questions.map((question) => questionCard(question, state.test.questions.indexOf(question), selected)).join("") : '<div class="empty">No questions match these filters.</div>' : '<div class="empty">Add the first question to begin.</div>';
     renderQuestionTools();
     $("#roster").innerHTML = state.roster.length ? state.roster.map((student) => {
       const assignment = assignmentFor(student.id);
@@ -684,7 +750,8 @@
     const button = event.target.closest("[data-filter-level]");
     if (!button) return;
     const level = button.dataset.filterLevel;
-    state.builder.levels = level ? (state.builder.levels.includes(level) ? state.builder.levels.filter((item) => item !== level) : [...state.builder.levels, level]) : [];
+    const levels = knownLevels();
+    state.builder.levels = level ? (state.builder.levels.includes(level) ? state.builder.levels.filter((item) => item !== level) : [...state.builder.levels, level]) : levels;
     render();
   });
   $("#filter-missing-levels").addEventListener("click", () => { state.builder.missingLevels = !state.builder.missingLevels; render(); });
@@ -1223,5 +1290,5 @@
     });
   }
   $("#open-author-settings").addEventListener("click", openAuthorSettings);
-  load(); state.test.allowedAttempts ??= 1; state.test.allowResume ??= false; state.test.infoCard ??= ""; state.imageLibrary ??= {}; state.imageGroups ??= {}; state.levelSettings ??= {}; state.savedFilters ??= []; state.testCatalog ??= []; state.activeTestId ??= FlashTest.id("workspace"); state.builder = { ...resetBuilder(), ...state.builder }; syncActiveTestRecord(); save(); syncTestInputs(); render(); setAuthorTab(activeAuthorTab); FlashTest.applyPreferences("author"); FlashTest.enableImageLightbox(); FlashTest.registerPwa("sw.js");
+  load(); state.test.allowedAttempts ??= 1; state.test.allowResume ??= false; state.test.infoCard ??= ""; state.imageLibrary ??= {}; state.imageGroups ??= {}; state.levelSettings ??= {}; state.savedFilters ??= []; state.testCatalog ??= []; state.activeTestId ??= FlashTest.id("workspace"); state.builder = { ...resetBuilder(), ...state.builder }; syncActiveTestRecord(); save(); syncTestInputs(); installLevelManager(); render(); setAuthorTab(activeAuthorTab); FlashTest.applyPreferences("author"); FlashTest.enableImageLightbox(); FlashTest.registerPwa("sw.js");
 })();
