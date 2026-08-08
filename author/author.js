@@ -1,5 +1,6 @@
 (() => {
   const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [], preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } };
+  let activeEditorField = null;
   const $ = (selector) => document.querySelector(selector);
   const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
   const show = (selector, message, kind = "ok") => { $(selector).innerHTML = `<div class="status ${kind}">${message}</div>`; };
@@ -56,6 +57,13 @@
   function imageMimeType(name) {
     const extension = name.split(".").pop().toLowerCase();
     return { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" }[extension] || "application/octet-stream";
+  }
+  function insertAtCursor(field, value) {
+    const start = field.selectionStart ?? field.value.length;
+    const end = field.selectionEnd ?? start;
+    field.value = `${field.value.slice(0, start)}${value}${field.value.slice(end)}`;
+    field.focus();
+    field.setSelectionRange(start + value.length, start + value.length);
   }
   async function archiveImages(archive) {
     const images = {};
@@ -323,6 +331,26 @@
     $("#wrong-answers").innerHTML = wrongAnswerField();
     save();
     render();
+  });
+  document.addEventListener("focusin", (event) => {
+    if (event.target.matches("#question-text, #correct-answer, #question-reference, .wrong-answer")) activeEditorField = event.target;
+  });
+  $("#insert-editor-image").addEventListener("click", async () => {
+    const file = $("#editor-image-file").files[0];
+    const name = $("#editor-image-name").value.trim() || file?.name;
+    try {
+      if (!activeEditorField) throw new Error("Click a question, answer, or reference field before inserting an image.");
+      if (!file) throw new Error("Choose an image file before inserting it.");
+      if (!file.type.startsWith("image/")) throw new Error("Choose an image file only.");
+      if (!name) throw new Error("Enter an image name.");
+      state.imageLibrary[name] = await imageDataUrl(file);
+      insertAtCursor(activeEditorField, `[LOCAL:${name}]`);
+      $("#editor-image-file").value = "";
+      $("#editor-image-name").value = "";
+      save();
+      render();
+      show("#editor-image-status", `Added ${escapeHtml(name)} to the local image library and inserted its reference.`);
+    } catch (error) { show("#editor-image-status", escapeHtml(error.message), "error"); }
   });
   $("#add-wrong-answer").addEventListener("click", () => $("#wrong-answers").insertAdjacentHTML("beforeend", wrongAnswerField()));
   $("#wrong-answers").addEventListener("click", (event) => {
