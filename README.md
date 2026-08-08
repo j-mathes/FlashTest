@@ -2,6 +2,8 @@
 
 FlashTest is a static, browser-based system for creating multiple-choice tests, issuing protected packages to named students, and grading returned result codes. It has no server or build step.
 
+**Live demo:** [j-mathes.github.io/FlashTest](https://j-mathes.github.io/FlashTest)
+
 - [Author workspace](author/): author tests, manage classes, issue packages, and grade results.
 - [Student app](student/): unlock an instructor-issued package, take the test, and return a completion code.
 

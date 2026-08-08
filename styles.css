@@ -66,6 +66,10 @@ h1 { max-width: 760px; margin-bottom: 22px; font-size: clamp(2.25rem, 5vw, 3.5re
 .app-header nav a { padding: .4em .75em; color: var(--muted); border-radius: 999px; font-size: .875rem; font-weight: 600; text-decoration: none; }
 .app-header nav a:hover { color: var(--forest); background: #eef2ff; }
 .layout { width: min(1100px, calc(100% - 40px)); margin: 24px auto 48px; }
+.app-footer { padding: .75rem 1rem 1.25rem; text-align: center; }
+.footer-gh-link { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .78rem; opacity: .6; text-decoration: none; transition: opacity .15s ease; }
+.footer-gh-link:hover, .footer-gh-link:focus-visible { color: var(--muted); opacity: 1; }
+.gh-icon { width: 14px; height: 14px; flex-shrink: 0; fill: currentColor; }
 .page-intro { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
 .page-intro h1 { margin-bottom: 0; font-size: clamp(2rem, 4vw, 3.5rem); }
 .page-intro p { max-width: 560px; margin-bottom: 0; color: var(--muted); line-height: 1.45; }
