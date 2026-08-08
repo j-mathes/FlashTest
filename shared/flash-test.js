@@ -88,6 +88,7 @@ const FlashTest = (() => {
         timeLimitMinutes: Number(test.timeLimitMinutes) || 0,
         allowedAttempts: Number(test.allowedAttempts) || 0,
         feedback: test.feedback,
+        infoCard: test.infoCard || "",
         questions: test.questions.map((question) => ({ ...question }))
       }
     };
@@ -177,11 +178,12 @@ const FlashTest = (() => {
     return students;
   }
 
-  function importFlashQuizCsv(text) {
+  function importFlashQuizDeck(text) {
     const rows = parseCsv(text);
     if (!rows.length) throw new Error("The CSV file is empty.");
-    const infoCard = rows[0][0]?.trim().toUpperCase() === "[INFO_CARD]";
-    const usableRows = infoCard ? rows.slice(1) : rows;
+    const hasInfoCard = rows[0][0]?.trim().toUpperCase() === "[INFO_CARD]";
+    const infoCard = hasInfoCard ? rows[0].slice(1).filter((value) => value.trim()).join("\n").trim() : "";
+    const usableRows = hasInfoCard ? rows.slice(1) : rows;
     const headers = usableRows[0].map((value) => value.trim().toLowerCase());
     const hasHeaders = headers.includes("question") && headers.includes("correct answer");
     const questionIndex = hasHeaders ? headers.indexOf("question") : 0;
@@ -210,8 +212,10 @@ const FlashTest = (() => {
       });
     }
     if (!questions.length) throw new Error("No valid multiple-choice questions were found in this CSV.");
-    return questions;
+    return { questions, infoCard };
   }
+
+  function importFlashQuizCsv(text) { return importFlashQuizDeck(text).questions; }
 
   function createResult(assignment, answers, timing, attemptNumber) {
     return {
@@ -242,5 +246,5 @@ const FlashTest = (() => {
   }
 
   function resultCode(result) { return `-----BEGIN FLASHTEST RESULT-----\nFT1:${encode(result)}\n-----END FLASHTEST RESULT-----`; }
-  return { csvText, download, id, imageSources, inlineMarkdown, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importRosterCsv, createResult, parseResultCode, resultCode, encoder, decoder };
+  return { csvText, download, id, imageSources, inlineMarkdown, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importFlashQuizDeck, importRosterCsv, createResult, parseResultCode, resultCode, encoder, decoder };
 })();

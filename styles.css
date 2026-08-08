@@ -83,6 +83,7 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3p
 .icon-button:hover { background: #ffefeb; }
 .empty { padding: 18px; color: var(--muted); border: 1px dashed #b8c5ba; border-radius: 4px; text-align: center; }
 .notice { padding: 13px 15px; background: #fff7e2; border-left: 4px solid var(--gold); font-size: .9rem; line-height: 1.45; }
+.info-card { margin: 20px 0; padding: 16px; background: #f8faf7; border: 1px solid var(--line); border-left: 4px solid var(--green); line-height: 1.5; }
 .status { margin-top: 15px; padding: 10px 12px; border-radius: 4px; font-size: .88rem; }
 .status.ok { color: #0d553f; background: #e1f2e7; }
 .status.error { color: #902d1d; background: #fde9e4; }

@@ -33,6 +33,8 @@
       state.assignment = await FlashTest.parseStudentAssignment(state.packageText, password);
       $("#assignment-title").textContent = state.assignment.test.title;
       $("#assignment-student").textContent = `Assigned to ${state.assignment.student.name} (${state.assignment.student.email})`;
+      $("#assignment-info-card").innerHTML = state.assignment.test.infoCard ? FlashTest.inlineMarkdown(state.assignment.test.infoCard) : "";
+      $("#assignment-info-card").classList.toggle("hidden", !state.assignment.test.infoCard);
       updateAttemptStatus();
       switchTo("#start-screen");
     } catch (error) {

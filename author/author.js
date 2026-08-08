@@ -1,5 +1,5 @@
 (() => {
-  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", questions: [] }, roster: [], assignments: [], results: [], preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } };
+  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", infoCard: "", questions: [] }, roster: [], assignments: [], results: [], preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } };
   const $ = (selector) => document.querySelector(selector);
   const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
   const show = (selector, message, kind = "ok") => { $(selector).innerHTML = `<div class="status ${kind}">${message}</div>`; };
@@ -90,20 +90,22 @@
     renderQuestionAnalytics();
   }
 
-  $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.feedback = $("#test-feedback").value; save(); show("#test-status", "Test settings saved in this browser."); });
+  $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.feedback = $("#test-feedback").value; state.test.infoCard = $("#test-info-card").value.trim(); save(); show("#test-status", "Test settings saved in this browser."); });
   $("#import-deck").addEventListener("change", async (event) => {
     const file = event.target.files[0];
     if (!file) return;
     try {
-      const importedQuestions = FlashTest.importFlashQuizCsv(await file.text());
-      state.test.questions = importedQuestions;
+      const importedDeck = FlashTest.importFlashQuizDeck(await file.text());
+      state.test.questions = importedDeck.questions;
+      state.test.infoCard = importedDeck.infoCard;
       state.assignments = [];
       state.results = [];
       state.test.title = file.name.replace(/\.csv$/i, "") || "Imported FlashQuiz test";
       $("#test-title").value = state.test.title;
+      $("#test-info-card").value = state.test.infoCard;
       save();
       render();
-      show("#test-status", `Imported ${importedQuestions.length} question${importedQuestions.length === 1 ? "" : "s"}. Existing assignment and result records were cleared.`);
+      show("#test-status", `Imported ${importedDeck.questions.length} question${importedDeck.questions.length === 1 ? "" : "s"}${importedDeck.infoCard ? " and a pre-test information card" : ""}. Existing assignment and result records were cleared.`);
     } catch (error) {
       show("#test-status", escapeHtml(error.message), "error");
     } finally {
@@ -317,5 +319,5 @@
       show("#result-status", escapeHtml(error.message), "error");
     }
   });
-  load(); state.test.allowedAttempts ??= 1; state.builder ??= { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" }; $("#test-title").value = state.test.title; $("#test-time").value = state.test.timeLimitMinutes; $("#test-attempts").value = state.test.allowedAttempts; $("#test-feedback").value = state.test.feedback; render();
+  load(); state.test.allowedAttempts ??= 1; state.test.infoCard ??= ""; state.builder ??= { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" }; $("#test-title").value = state.test.title; $("#test-time").value = state.test.timeLimitMinutes; $("#test-attempts").value = state.test.allowedAttempts; $("#test-feedback").value = state.test.feedback; $("#test-info-card").value = state.test.infoCard; render();
 })();

@@ -20,7 +20,7 @@ Send the package and its password through separate channels where practical. Kee
 
 > **Current workflow note:** generating packages again replaces the active assignment records for the current test. Download the tracking CSV and import all expected result codes before regenerating packages. Do not remove a roster entry after issuing its package: the author app needs that entry to match and grade the student's returned code.
 
-Test title, time limit, allowed attempts, questions, and feedback policy are copied into a package when it is generated. Changing those settings later does not modify packages already sent to students.
+Test title, time limit, allowed attempts, pre-test information card, questions, and feedback policy are copied into a package when it is generated. Changing those settings later does not modify packages already sent to students.
 
 ## Importing FlashQuiz CSV Decks
 
@@ -31,11 +31,22 @@ The Author app imports FlashQuiz CSV decks with either supported column layout:
 | FlashQuiz recommended format | `Level`, optional `Reference`, `Question`, `Correct Answer`, and one or more wrong-answer columns |
 | Simple format | `Question`, `Correct Answer`, and one or more wrong-answer columns |
 
-Level names and reference text are retained. References appear after submission when the feedback policy is **Correct answers and references**. Markdown image URLs in imported text can render, but FlashQuiz rich image cells and local image-library references are not supported. Importing a deck replaces the active test questions and clears existing assignment and result records, preventing results from being associated with a changed test.
+Level names and reference text are retained. When a CSV begins with `[INFO_CARD]`, the remaining cells in that row become a pre-test information card shown after package unlock and before the student begins. For example:
+
+```csv
+[INFO_CARD],"**Read this first**
+Use the formula sheet before beginning."
+Level,Reference,Question,Correct Answer,Wrong 1
+Unit 1,,What is 2 + 2?,4,5
+```
+
+References appear after submission when the feedback policy is **Correct answers and references**. Markdown image URLs in imported text can render, but FlashQuiz rich image cells and local image-library references are not supported. Importing a deck replaces the active test questions and clears existing assignment and result records, preventing results from being associated with a changed test.
 
 ## Question Authoring
 
 Manual question authoring requires one correct answer and at least one wrong answer; use **Add wrong answer** for additional choices. It also supports an optional free-form level tag and optional reference text. The Student app randomizes every configured answer choice and displays the level tag while the question is open. Reference text is shown only after submission when the author selects **Correct answers and references**.
+
+Use **Pre-test information card** in Test details for instructions, source material, or a reference card that students need before starting. It is copied into each newly generated package and supports the same inline formatting and image URLs as questions. Updating it after packages have been generated does not alter packages already sent.
 
 The Question bank provides text search across questions, answers, references, and levels; inclusive level filters; missing-level and missing-image filters; individual or shift-range selection; bulk level assignment; bulk removal; and an individual-question preview that includes its level and reference. Level tags remain independent text labels: there is no central level manager, colors, or saved filter sets.
 
@@ -108,7 +119,7 @@ Author tests, rosters, assignment records, passwords, and imported results are s
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, references, safe inline formatting, and HTTPS/Base64 images; a searchable/filterable Question bank with missing-content diagnostics, selection, bulk level assignment, and previews; FlashQuiz CSV deck import; configurable time and local attempt limits; manual and CSV roster import; roster status and final-grade CSV exports; latest-attempt question performance charts; generated per-student AES-GCM-encrypted packages and passwords; author-only password-tracking CSV export; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, pre-test info cards, ZIP packaging, XLSX roster import/export, a local image library, multi-device author records, rich media beyond inline image URLs, or individual PDF reports.
+The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, references, safe inline formatting, and HTTPS/Base64 images; pre-test information cards; a searchable/filterable Question bank with missing-content diagnostics, selection, bulk level assignment, and previews; FlashQuiz CSV deck import; configurable time and local attempt limits; manual and CSV roster import; roster status and final-grade CSV exports; latest-attempt question performance charts; generated per-student AES-GCM-encrypted packages and passwords; author-only password-tracking CSV export; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, XLSX roster import/export, a local image library, multi-device author records, rich media beyond inline image URLs, or individual PDF reports.
 
 ## License
 
