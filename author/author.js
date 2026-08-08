@@ -1,5 +1,5 @@
 (() => {
-  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, feedback: "score", questions: [] }, roster: [], assignments: [], results: [] };
+  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, feedback: "score", questions: [] }, roster: [], assignments: [], results: [], preview: { questions: [], index: 0 } };
   const $ = (selector) => document.querySelector(selector);
   const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
   const show = (selector, message, kind = "ok") => { $(selector).innerHTML = `<div class="status ${kind}">${message}</div>`; };
@@ -7,20 +7,65 @@
   function save() { localStorage.setItem("flashtest_author_v1", JSON.stringify(state)); }
   function load() { const stored = localStorage.getItem("flashtest_author_v1"); if (stored) Object.assign(state, JSON.parse(stored)); }
   function render() {
-    $("#questions").innerHTML = state.test.questions.length ? state.test.questions.map((question, index) => `<div class="question-row"><div><strong>${index + 1}. ${escapeHtml(question.text)}</strong><span>Correct: ${escapeHtml(question.correctAnswer)}</span></div><button class="icon-button" data-remove-question="${question.id}" aria-label="Remove question">×</button></div>`).join("") : '<div class="empty">Add the first question to begin.</div>';
+    $("#questions").innerHTML = state.test.questions.length ? state.test.questions.map((question, index) => `<div class="question-row"><div><strong>${index + 1}. ${escapeHtml(question.text)}</strong><span>${question.level ? `${escapeHtml(question.level)} · ` : ""}Correct: ${escapeHtml(question.correctAnswer)}</span></div><div><button class="icon-button" data-preview-question="${question.id}" aria-label="Preview question">◉</button><button class="icon-button" data-remove-question="${question.id}" aria-label="Remove question">×</button></div></div>`).join("") : '<div class="empty">Add the first question to begin.</div>';
     $("#roster").innerHTML = state.roster.length ? state.roster.map((student) => `<div class="roster-row"><div><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(student.email)}</span></div><button class="icon-button" data-remove-student="${student.id}" aria-label="Remove student">×</button></div>`).join("") : '<div class="empty">No students added yet.</div>';
     $("#results").innerHTML = state.results.length ? state.results.map((result) => `<div class="result-row"><div><strong>${escapeHtml(result.student.name)}: ${result.score}%</strong><span>${escapeHtml(result.student.email)} · ${result.correct}/${result.total} correct</span></div></div>`).join("") : '<div class="empty">No submitted results yet.</div>';
   }
 
   $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.feedback = $("#test-feedback").value; save(); show("#test-status", "Test settings saved in this browser."); });
+  $("#import-deck").addEventListener("change", async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      const importedQuestions = FlashTest.importFlashQuizCsv(await file.text());
+      state.test.questions = importedQuestions;
+      state.assignments = [];
+      state.results = [];
+      state.test.title = file.name.replace(/\.csv$/i, "") || "Imported FlashQuiz test";
+      $("#test-title").value = state.test.title;
+      save();
+      render();
+      show("#test-status", `Imported ${importedQuestions.length} question${importedQuestions.length === 1 ? "" : "s"}. Existing assignment and result records were cleared.`);
+    } catch (error) {
+      show("#test-status", escapeHtml(error.message), "error");
+    } finally {
+      event.target.value = "";
+    }
+  });
   $("#add-question").addEventListener("click", () => {
     const text = $("#question-text").value.trim(), correctAnswer = $("#correct-answer").value.trim();
     const wrongAnswers = [$("#wrong-answer-1").value, $("#wrong-answer-2").value, $("#wrong-answer-3").value].map((value) => value.trim()).filter(Boolean);
     if (!text || !correctAnswer || !wrongAnswers.length) return show("#test-status", "A question needs text, a correct answer, and at least one wrong answer.", "error");
-    state.test.questions.push({ id: FlashTest.id("question"), text, correctAnswer, wrongAnswers });
+    state.test.questions.push({ id: FlashTest.id("question"), text, correctAnswer, wrongAnswers, level: "", reference: "" });
     ["#question-text", "#correct-answer", "#wrong-answer-1", "#wrong-answer-2", "#wrong-answer-3"].forEach((selector) => { $(selector).value = ""; }); save(); render();
   });
-  $("#questions").addEventListener("click", (event) => { const id = event.target.dataset.removeQuestion; if (id) { state.test.questions = state.test.questions.filter((question) => question.id !== id); save(); render(); } });
+  function shuffle(items) { return [...items].sort(() => crypto.getRandomValues(new Uint32Array(1))[0] / 0xffffffff - .5); }
+  function renderPreview() {
+    const question = state.preview.questions[state.preview.index];
+    if (!question) return;
+    $("#preview-title").textContent = state.test.title;
+    $("#preview-count").textContent = `Preview question ${state.preview.index + 1} of ${state.preview.questions.length}. This does not create a student record.`;
+    $("#preview-question").textContent = question.text;
+    $("#preview-answers").innerHTML = shuffle([question.correctAnswer, ...question.wrongAnswers]).map((answer, index) => `<div class="answer"><span class="choice-tag">${String.fromCharCode(65 + index)}</span><span>${escapeHtml(answer)}</span></div>`).join("");
+    $("#preview-previous").disabled = state.preview.index === 0;
+    $("#preview-next").disabled = state.preview.index === state.preview.questions.length - 1;
+  }
+  function openPreview(questions) {
+    state.preview = { questions, index: 0 };
+    $("#preview-panel").classList.remove("hidden");
+    renderPreview();
+    $("#preview-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  $("#preview-test").addEventListener("click", () => { if (!state.test.questions.length) return show("#test-status", "Add or import at least one question before previewing.", "error"); openPreview(state.test.questions); });
+  $("#questions").addEventListener("click", (event) => {
+    const previewId = event.target.dataset.previewQuestion;
+    if (previewId) return openPreview(state.test.questions.filter((question) => question.id === previewId));
+    const removeId = event.target.dataset.removeQuestion;
+    if (removeId) { state.test.questions = state.test.questions.filter((question) => question.id !== removeId); save(); render(); }
+  });
+  $("#preview-previous").addEventListener("click", () => { state.preview.index -= 1; renderPreview(); });
+  $("#preview-next").addEventListener("click", () => { state.preview.index += 1; renderPreview(); });
+  $("#close-preview").addEventListener("click", () => $("#preview-panel").classList.add("hidden"));
   $("#add-student").addEventListener("click", () => { const name = $("#student-name").value.trim(), email = $("#student-email").value.trim().toLowerCase(); if (!name || !email) return show("#package-status", "Enter a student name and email address.", "error"); if (state.roster.some((student) => student.email === email)) return show("#package-status", "Each roster email must be unique.", "error"); state.roster.push({ id: FlashTest.id("student"), name, email }); $("#student-name").value = ""; $("#student-email").value = ""; save(); render(); });
   $("#roster").addEventListener("click", (event) => { const id = event.target.dataset.removeStudent; if (id) { state.roster = state.roster.filter((student) => student.id !== id); save(); render(); } });
   $("#generate-packages").addEventListener("click", () => {
