@@ -98,10 +98,31 @@
     $("#download-roster-xlsx").disabled = !state.roster.length;
     $("#download-grades").disabled = !state.results.length;
     $("#download-grades-xlsx").disabled = !state.results.length;
+    $("#download-deck").disabled = !state.test.questions.length;
+    $("#download-deck-xlsx").disabled = !state.test.questions.length;
     renderQuestionAnalytics();
   }
 
   $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.feedback = $("#test-feedback").value; state.test.infoCard = $("#test-info-card").value.trim(); save(); show("#test-status", "Test settings saved in this browser."); });
+  function deckRows() {
+    const wrongAnswerCount = Math.max(0, ...state.test.questions.map((question) => question.wrongAnswers.length));
+    const rows = [];
+    if (state.test.infoCard) rows.push(["[INFO_CARD]", state.test.infoCard]);
+    rows.push(["Level", "Reference", "Question", "Correct Answer", ...Array.from({ length: wrongAnswerCount }, (_, index) => `Wrong ${index + 1}`)]);
+    for (const question of state.test.questions) rows.push([question.level, question.reference, question.text, question.correctAnswer, ...question.wrongAnswers]);
+    return rows;
+  }
+  function deckFilename(extension) { return `${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-deck.${extension}`; }
+  $("#download-deck").addEventListener("click", () => {
+    FlashTest.download(deckFilename("csv"), FlashTest.csvText(deckRows()), "text/csv");
+    show("#test-status", "FlashQuiz-compatible deck CSV downloaded.");
+  });
+  $("#download-deck-xlsx").addEventListener("click", () => {
+    try {
+      FlashTest.downloadXlsx(deckFilename("xlsx"), "Deck", deckRows());
+      show("#test-status", "FlashQuiz-compatible deck XLSX downloaded.");
+    } catch (error) { show("#test-status", escapeHtml(error.message), "error"); }
+  });
   $("#import-deck").addEventListener("change", async (event) => {
     const file = event.target.files[0];
     if (!file) return;

@@ -24,7 +24,7 @@ Test title, time limit, allowed attempts, pre-test information card, questions, 
 
 ## Importing FlashQuiz CSV Decks
 
-The Author app imports FlashQuiz CSV, XLSX, and XLS decks from their first worksheet with either supported column layout:
+The Author app imports and exports FlashQuiz-compatible CSV/XLSX decks. Imports read the first worksheet and accept either supported column layout:
 
 | Format | Required columns |
 |---|---|
@@ -41,6 +41,8 @@ Unit 1,,What is 2 + 2?,4,5
 ```
 
 References appear after submission when the feedback policy is **Correct answers and references**. Markdown image URLs in imported text can render, but FlashQuiz rich image cells and local image-library references are not supported. Importing a deck replaces the active test questions and clears existing assignment and result records, preventing results from being associated with a changed test.
+
+Use **Download deck CSV** or **Download deck XLSX** to save the current question bank, including its pre-test information card, levels, references, and every wrong-answer column. These deck exports do not include roster, assignment, password, or result data.
 
 ## Question Authoring
 
@@ -119,7 +121,7 @@ Author tests, rosters, assignment records, passwords, and imported results are s
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, references, safe inline formatting, and HTTPS/Base64 images; pre-test information cards; a searchable/filterable Question bank with missing-content diagnostics, selection, bulk level assignment, and previews; FlashQuiz CSV/XLSX/XLS deck import; configurable time and local attempt limits; manual and CSV/XLSX/XLS roster import; roster status, assignment tracking, and final-grade CSV/XLSX exports; latest-attempt question performance charts; generated per-student AES-GCM-encrypted packages and passwords; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle import, ZIP packaging, a local image library, multi-device author records, rich media beyond inline image URLs, or individual PDF reports.
+The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, references, safe inline formatting, and HTTPS/Base64 images; pre-test information cards; a searchable/filterable Question bank with missing-content diagnostics, selection, bulk level assignment, and previews; FlashQuiz CSV/XLSX/XLS deck import and CSV/XLSX deck export; configurable time and local attempt limits; manual and CSV/XLSX/XLS roster import; roster status, assignment tracking, and final-grade CSV/XLSX exports; latest-attempt question performance charts; generated per-student AES-GCM-encrypted packages and passwords; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle import, ZIP packaging, a local image library, multi-device author records, rich media beyond inline image URLs, or individual PDF reports.
 
 ## License
 
