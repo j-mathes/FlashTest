@@ -13,6 +13,32 @@
       .filter((result) => result.assignmentId === assignmentId)
       .sort((left, right) => attemptNumber(right) - attemptNumber(left) || String(right.submittedAt).localeCompare(String(left.submittedAt)))[0];
   }
+  function latestResults() { return state.assignments.map((assignment) => resultFor(assignment.assignmentId)).filter(Boolean); }
+  function renderQuestionAnalytics() {
+    const results = latestResults();
+    if (!results.length) {
+      $("#question-analytics").innerHTML = '<div class="empty">Import student results to see question performance.</div>';
+      return;
+    }
+    const stats = state.test.questions.map((question) => {
+      let correct = 0;
+      let incorrect = 0;
+      let unanswered = 0;
+      for (const result of results) {
+        const answer = result.answers.find((item) => item.questionId === question.id);
+        if (!answer) unanswered += 1;
+        else if (answer.choice === question.correctAnswer) correct += 1;
+        else incorrect += 1;
+      }
+      return { question, correct, incorrect, unanswered, answered: correct + incorrect };
+    }).sort((left, right) => right.incorrect - left.incorrect || left.correct - right.correct);
+    $("#question-analytics").innerHTML = stats.map((stat, index) => {
+      const correctPercent = stat.answered ? Math.round((stat.correct / stat.answered) * 100) : 0;
+      const incorrectPercent = stat.answered ? 100 - correctPercent : 0;
+      const unanswered = stat.unanswered ? ` · ${stat.unanswered} unanswered` : "";
+      return `<article class="analytics-item"><div class="analytics-heading"><strong>${index + 1}. ${escapeHtml(stat.question.text)}</strong><span>${stat.correct}/${stat.answered} correct (${correctPercent}%)${unanswered}</span></div><div class="performance-bar" role="img" aria-label="${correctPercent}% correct and ${incorrectPercent}% incorrect"><span class="performance-correct" style="width:${correctPercent}%"></span><span class="performance-incorrect" style="width:${incorrectPercent}%"></span></div></article>`;
+    }).join("");
+  }
   function addRosterStudents(entries) {
     let added = 0;
     let skipped = 0;
@@ -35,6 +61,7 @@
     $("#download-tracking").disabled = !state.assignments.length;
     $("#download-roster").disabled = !state.roster.length;
     $("#download-grades").disabled = !state.results.length;
+    renderQuestionAnalytics();
   }
 
   $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.feedback = $("#test-feedback").value; save(); show("#test-status", "Test settings saved in this browser."); });
