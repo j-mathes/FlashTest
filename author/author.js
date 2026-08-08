@@ -1,13 +1,96 @@
 (() => {
-  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [], preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } };
+  const state = { test: { id: FlashTest.id("test"), title: "Sample knowledge check", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [], testCatalog: [], activeTestId: FlashTest.id("workspace"), preview: { questions: [], index: 0 }, builder: { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" } };
   let activeEditorField = null;
+  let activeAuthorTab = "authoring";
   const $ = (selector) => document.querySelector(selector);
   const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
   const show = (selector, message, kind = "ok") => { $(selector).innerHTML = `<div class="status ${kind}">${message}</div>`; };
 
-  function save() { localStorage.setItem("flashtest_author_v1", JSON.stringify(state)); }
+  function setAuthorTab(tab) {
+    activeAuthorTab = tab;
+    document.querySelectorAll("[data-author-tab]").forEach((panel) => panel.classList.toggle("tab-hidden", panel.dataset.authorTab !== tab));
+    document.querySelectorAll("[data-author-tab-button]").forEach((button) => {
+      const active = button.dataset.authorTabButton === tab;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", String(active));
+    });
+    $(".workspace").classList.toggle("tab-classes", tab === "classes");
+  }
+
+  function clone(value) { return JSON.parse(JSON.stringify(value)); }
+  function workspaceSnapshot() {
+    return { test: state.test, imageLibrary: state.imageLibrary, levelSettings: state.levelSettings, savedFilters: state.savedFilters, roster: state.roster, assignments: state.assignments, results: state.results };
+  }
+  function syncActiveTestRecord() {
+    state.testCatalog ??= [];
+    state.activeTestId ??= FlashTest.id("workspace");
+    const record = { id: state.activeTestId, title: state.test.title, updatedAt: new Date().toISOString(), workspace: clone(workspaceSnapshot()) };
+    const index = state.testCatalog.findIndex((item) => item.id === record.id);
+    if (index >= 0) state.testCatalog[index] = record;
+    else state.testCatalog.push(record);
+  }
+  function save() { syncActiveTestRecord(); localStorage.setItem("flashtest_author_v1", JSON.stringify(state)); }
   function load() { const stored = localStorage.getItem("flashtest_author_v1"); if (stored) Object.assign(state, JSON.parse(stored)); }
   function resetBuilder() { return { searchText: "", levels: [], missingLevels: false, missingImages: false, missingImageIds: [], selectedIds: [], lastSelectedId: "" }; }
+  function applyWorkspace(workspace) {
+    Object.assign(state, clone(workspace), { preview: { questions: [], index: 0 }, builder: resetBuilder() });
+    state.test.allowedAttempts ??= 1;
+    state.test.infoCard ??= "";
+    state.imageLibrary ??= {};
+    state.levelSettings ??= {};
+    state.savedFilters ??= [];
+  }
+  function openSavedTest(testId) {
+    save();
+    const record = state.testCatalog.find((item) => item.id === testId);
+    if (!record) return;
+    state.activeTestId = testId;
+    applyWorkspace(record.workspace);
+    syncTestInputs();
+    save();
+    render();
+    show("#test-library-status", `Opened ${escapeHtml(state.test.title)}.`);
+  }
+  function newTestWorkspace() {
+    save();
+    state.activeTestId = FlashTest.id("workspace");
+    applyWorkspace({ test: { id: FlashTest.id("test"), title: "Untitled test", timeLimitMinutes: 20, allowedAttempts: 1, feedback: "score", infoCard: "", questions: [] }, imageLibrary: {}, levelSettings: {}, savedFilters: [], roster: [], assignments: [], results: [] });
+    syncTestInputs();
+    save();
+    render();
+    show("#test-library-status", "New test workspace created.");
+  }
+  function duplicateSavedTest(testId) {
+    save();
+    const source = state.testCatalog.find((item) => item.id === testId);
+    if (!source) return;
+    const workspace = clone(source.workspace);
+    workspace.test.id = FlashTest.id("test");
+    workspace.test.title = `Copy of ${workspace.test.title}`;
+    workspace.assignments = [];
+    workspace.results = [];
+    state.activeTestId = FlashTest.id("workspace");
+    applyWorkspace(workspace);
+    syncTestInputs();
+    save();
+    render();
+    show("#test-library-status", `Created ${escapeHtml(state.test.title)} without issued assignments or results.`);
+  }
+  function deleteSavedTest(testId) {
+    if (state.testCatalog.length < 2) return show("#test-library-status", "Create another test before removing the only workspace.", "error");
+    const record = state.testCatalog.find((item) => item.id === testId);
+    if (!record || !confirm(`Delete ${record.title} and its local roster, assignments, results, and images? This cannot be undone without a backup.`)) return;
+    state.testCatalog = state.testCatalog.filter((item) => item.id !== testId);
+    if (state.activeTestId === testId) {
+      const next = state.testCatalog[0];
+      state.activeTestId = next.id;
+      applyWorkspace(next.workspace);
+      syncTestInputs();
+    }
+    save();
+    render();
+    show("#test-library-status", `Deleted ${escapeHtml(record.title)}.`);
+  }
   function syncTestInputs() {
     $("#test-title").value = state.test.title;
     $("#test-time").value = state.test.timeLimitMinutes;
@@ -20,7 +103,7 @@
       format: "FlashTest Author Backup",
       version: 1,
       exportedAt: new Date().toISOString(),
-      data: { test: state.test, imageLibrary: state.imageLibrary, levelSettings: state.levelSettings, savedFilters: state.savedFilters, roster: state.roster, assignments: state.assignments, results: state.results }
+      data: { test: state.test, imageLibrary: state.imageLibrary, levelSettings: state.levelSettings, savedFilters: state.savedFilters, roster: state.roster, assignments: state.assignments, results: state.results, testCatalog: state.testCatalog, activeTestId: state.activeTestId }
     };
   }
   function backupFilename() { return `${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-author-backup.json`; }
@@ -31,7 +114,7 @@
     if (!data?.test || !Array.isArray(data.test.questions) || !Array.isArray(data.roster) || !Array.isArray(data.assignments) || !Array.isArray(data.results)) {
       throw new Error("This author backup is missing required workspace data.");
     }
-    Object.assign(state, { test: data.test, imageLibrary: data.imageLibrary || {}, levelSettings: data.levelSettings || {}, savedFilters: data.savedFilters || [], roster: data.roster, assignments: data.assignments, results: data.results, preview: { questions: [], index: 0 }, builder: resetBuilder() });
+    Object.assign(state, { test: data.test, imageLibrary: data.imageLibrary || {}, levelSettings: data.levelSettings || {}, savedFilters: data.savedFilters || [], roster: data.roster, assignments: data.assignments, results: data.results, testCatalog: data.testCatalog || [], activeTestId: data.activeTestId || FlashTest.id("workspace"), preview: { questions: [], index: 0 }, builder: resetBuilder() });
     state.test.allowedAttempts ??= 1;
     state.test.infoCard ??= "";
     save();
@@ -178,6 +261,15 @@
     $("#selection-actions").classList.toggle("hidden", !selectedCount);
     $("#selection-count").textContent = `${selectedCount} question${selectedCount === 1 ? "" : "s"} selected`;
   }
+  function renderTestLibrary() {
+    const records = [...state.testCatalog].sort((left, right) => String(right.updatedAt).localeCompare(String(left.updatedAt)));
+    $("#test-library-list").innerHTML = records.map((record) => {
+      const workspace = record.workspace;
+      const active = record.id === state.activeTestId;
+      const updated = record.updatedAt ? new Date(record.updatedAt).toLocaleString() : "Not yet saved";
+      return `<article class="test-library-item ${active ? "active" : ""}"><div><strong>${escapeHtml(record.title)}</strong><span>${workspace.test.questions.length} questions · ${workspace.roster.length} students · ${workspace.assignments.length} assignments · ${workspace.results.length} results</span><small>Saved ${escapeHtml(updated)}</small></div><div class="test-library-actions">${active ? '<span class="current-test-label">Current</span>' : `<button class="button secondary compact-button" type="button" data-open-test="${record.id}">Open</button>`}<button class="button secondary compact-button" type="button" data-duplicate-test="${record.id}">Duplicate</button><button class="button danger compact-button" type="button" data-delete-test="${record.id}" ${records.length < 2 ? "disabled" : ""}>Delete</button></div></article>`;
+    }).join("") || '<div class="empty">No saved tests yet.</div>';
+  }
   function cardImagePreview(value) {
     const sources = FlashTest.imageSources(value, state.imageLibrary);
     return sources.length ? `<div class="builder-image-preview">${sources.map((source) => `<img src="${source}" alt="">`).join("")}</div>` : "";
@@ -218,10 +310,24 @@
     $("#download-bundle").disabled = !state.test.questions.length;
     const imageNames = Object.keys(state.imageLibrary);
     $("#image-library").innerHTML = imageNames.length ? imageNames.map((name) => `<div class="image-library-row"><img src="${state.imageLibrary[name]}" alt=""><span>${escapeHtml(name)}</span><button class="icon-button" type="button" data-remove-image="${escapeHtml(name)}" aria-label="Remove ${escapeHtml(name)}">×</button></div>`).join("") : '<div class="hint">No local images have been added.</div>';
+    renderTestLibrary();
     renderQuestionAnalytics();
   }
 
   $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.allowedAttempts = Math.max(0, Number($("#test-attempts").value) || 0); state.test.feedback = $("#test-feedback").value; state.test.infoCard = $("#test-info-card").value.trim(); save(); show("#test-status", "Test settings saved in this browser."); });
+  $("#new-test").addEventListener("click", newTestWorkspace);
+  $("#test-library-list").addEventListener("click", (event) => {
+    const openId = event.target.dataset.openTest;
+    if (openId) return openSavedTest(openId);
+    const duplicateId = event.target.dataset.duplicateTest;
+    if (duplicateId) return duplicateSavedTest(duplicateId);
+    const deleteId = event.target.dataset.deleteTest;
+    if (deleteId) deleteSavedTest(deleteId);
+  });
+  $(".author-tabs").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-author-tab-button]");
+    if (button) setAuthorTab(button.dataset.authorTabButton);
+  });
   $("#download-backup").addEventListener("click", () => {
     downloadAuthorBackup();
     show("#backup-status", "Private author backup downloaded. It includes assignment passwords and imported results.");
@@ -817,5 +923,5 @@
       show("#result-status", escapeHtml(error.message), "error");
     }
   });
-  load(); state.test.allowedAttempts ??= 1; state.test.infoCard ??= ""; state.imageLibrary ??= {}; state.levelSettings ??= {}; state.savedFilters ??= []; state.builder = { ...resetBuilder(), ...state.builder }; syncTestInputs(); render();
+  load(); state.test.allowedAttempts ??= 1; state.test.infoCard ??= ""; state.imageLibrary ??= {}; state.levelSettings ??= {}; state.savedFilters ??= []; state.testCatalog ??= []; state.activeTestId ??= FlashTest.id("workspace"); state.builder = { ...resetBuilder(), ...state.builder }; syncActiveTestRecord(); save(); syncTestInputs(); render(); setAuthorTab(activeAuthorTab);
 })();

@@ -7,6 +7,8 @@ FlashTest is a browser-based assessment system with two GitHub Pages application
 
 Both applications are static files and work on GitHub Pages without a server or build step.
 
+The Author app groups work into four tabs: **Authoring** for test details, image assets, imports/exports, the question deck, and preview; **Test management** for the local library of authored tests; **Classes & roster** for students, assignments, and tracking exports; and **Reporting & grading** for returned result codes, grades, reports, and question analytics. Each saved test retains its own questions, image library, roster, assignments, results, and reports. Use Test management to create, open, duplicate, or delete local test workspaces.
+
 ## Initial Workflow
 
 1. Open the Author app and save the test details, including an optional time limit and allowed-attempt limit. Set allowed attempts to `0` for no local limit.
