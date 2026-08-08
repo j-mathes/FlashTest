@@ -31,7 +31,13 @@ The Author app imports FlashQuiz CSV decks with either supported column layout:
 | FlashQuiz recommended format | `Level`, optional `Reference`, `Question`, `Correct Answer`, and one or more wrong-answer columns |
 | Simple format | `Question`, `Correct Answer`, and one or more wrong-answer columns |
 
-Level names are retained for author reference. References and rich image cells are not yet rendered in FlashTest. Importing a deck replaces the active test questions and clears existing assignment and result records, preventing results from being associated with a changed test.
+Level names and reference text are retained. References appear after submission when the feedback policy is **Correct answers and references**; rich image cells are not yet rendered. Importing a deck replaces the active test questions and clears existing assignment and result records, preventing results from being associated with a changed test.
+
+## Question Authoring
+
+Manual question authoring requires one correct answer and at least one wrong answer; use **Add wrong answer** for additional choices. It also supports an optional free-form level tag and optional reference text. The Student app randomizes every configured answer choice and displays the level tag while the question is open. Reference text is shown only after submission when the author selects **Correct answers and references**.
+
+Level tags are currently independent text labels. FlashTest does not yet provide a central level manager, color assignment, level filters, or bulk assignment. Image upload, image-library references, and FlashQuiz image syntax are also not yet supported.
 
 ## Author Preview
 
@@ -100,7 +106,7 @@ Author tests, rosters, assignment records, passwords, and imported results are s
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests, FlashQuiz CSV deck import, no-record author previews of a complete test or a single question, configurable time and local attempt limits, manual and CSV roster import, roster status and final-grade CSV exports, latest-attempt question performance charts, generated per-student AES-GCM-encrypted packages and passwords, author-only password-tracking CSV export, randomized student question order, timed test sessions, delimited result codes, and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, XLSX roster import/export, multi-device author records, rich media, or individual PDF reports.
+The first implemented slice supports hand-authored multiple-choice tests with variable answer choices, level tags, and references; FlashQuiz CSV deck import; no-record author previews of a complete test or a single question; configurable time and local attempt limits; manual and CSV roster import; roster status and final-grade CSV exports; latest-attempt question performance charts; generated per-student AES-GCM-encrypted packages and passwords; author-only password-tracking CSV export; randomized student question order; timed test sessions; delimited result codes; and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, pre-test info cards, ZIP packaging, XLSX roster import/export, multi-device author records, rich media, or individual PDF reports.
 
 ## License
 

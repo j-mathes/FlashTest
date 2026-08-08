@@ -49,6 +49,7 @@
     }
     return { added, skipped };
   }
+  function wrongAnswerField() { return '<div class="wrong-answer-row"><input class="wrong-answer" placeholder="Wrong answer"><button class="icon-button" type="button" data-remove-wrong-answer aria-label="Remove wrong answer">×</button></div>'; }
   function render() {
     $("#questions").innerHTML = state.test.questions.length ? state.test.questions.map((question, index) => `<div class="question-row"><div><strong>${index + 1}. ${escapeHtml(question.text)}</strong><span>${question.level ? `${escapeHtml(question.level)} · ` : ""}Correct: ${escapeHtml(question.correctAnswer)}</span></div><div><button class="icon-button" data-preview-question="${question.id}" aria-label="Preview question">◉</button><button class="icon-button" data-remove-question="${question.id}" aria-label="Remove question">×</button></div></div>`).join("") : '<div class="empty">Add the first question to begin.</div>';
     $("#roster").innerHTML = state.roster.length ? state.roster.map((student) => {
@@ -85,11 +86,24 @@
     }
   });
   $("#add-question").addEventListener("click", () => {
-    const text = $("#question-text").value.trim(), correctAnswer = $("#correct-answer").value.trim();
-    const wrongAnswers = [$("#wrong-answer-1").value, $("#wrong-answer-2").value, $("#wrong-answer-3").value].map((value) => value.trim()).filter(Boolean);
+    const text = $("#question-text").value.trim();
+    const correctAnswer = $("#correct-answer").value.trim();
+    const level = $("#question-level").value.trim();
+    const reference = $("#question-reference").value.trim();
+    const wrongAnswers = Array.from(document.querySelectorAll(".wrong-answer")).map((input) => input.value.trim()).filter(Boolean);
     if (!text || !correctAnswer || !wrongAnswers.length) return show("#test-status", "A question needs text, a correct answer, and at least one wrong answer.", "error");
-    state.test.questions.push({ id: FlashTest.id("question"), text, correctAnswer, wrongAnswers, level: "", reference: "" });
-    ["#question-text", "#correct-answer", "#wrong-answer-1", "#wrong-answer-2", "#wrong-answer-3"].forEach((selector) => { $(selector).value = ""; }); save(); render();
+    state.test.questions.push({ id: FlashTest.id("question"), text, correctAnswer, wrongAnswers, level, reference });
+    ["#question-text", "#correct-answer", "#question-level", "#question-reference"].forEach((selector) => { $(selector).value = ""; });
+    $("#wrong-answers").innerHTML = wrongAnswerField();
+    save();
+    render();
+  });
+  $("#add-wrong-answer").addEventListener("click", () => $("#wrong-answers").insertAdjacentHTML("beforeend", wrongAnswerField()));
+  $("#wrong-answers").addEventListener("click", (event) => {
+    if (!event.target.dataset.removeWrongAnswer) return;
+    const rows = $("#wrong-answers").querySelectorAll(".wrong-answer-row");
+    if (rows.length === 1) return $(".wrong-answer").focus();
+    event.target.closest(".wrong-answer-row").remove();
   });
   function shuffle(items) { return [...items].sort(() => crypto.getRandomValues(new Uint32Array(1))[0] / 0xffffffff - .5); }
   function renderPreview() {
