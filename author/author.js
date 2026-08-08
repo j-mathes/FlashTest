@@ -10,6 +10,7 @@
     $("#questions").innerHTML = state.test.questions.length ? state.test.questions.map((question, index) => `<div class="question-row"><div><strong>${index + 1}. ${escapeHtml(question.text)}</strong><span>${question.level ? `${escapeHtml(question.level)} · ` : ""}Correct: ${escapeHtml(question.correctAnswer)}</span></div><div><button class="icon-button" data-preview-question="${question.id}" aria-label="Preview question">◉</button><button class="icon-button" data-remove-question="${question.id}" aria-label="Remove question">×</button></div></div>`).join("") : '<div class="empty">Add the first question to begin.</div>';
     $("#roster").innerHTML = state.roster.length ? state.roster.map((student) => `<div class="roster-row"><div><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(student.email)}</span></div><button class="icon-button" data-remove-student="${student.id}" aria-label="Remove student">×</button></div>`).join("") : '<div class="empty">No students added yet.</div>';
     $("#results").innerHTML = state.results.length ? state.results.map((result) => `<div class="result-row"><div><strong>${escapeHtml(result.student.name)}: ${result.score}%</strong><span>${escapeHtml(result.student.email)} · ${result.correct}/${result.total} correct</span></div></div>`).join("") : '<div class="empty">No submitted results yet.</div>';
+    $("#download-tracking").disabled = !state.assignments.length;
   }
 
   $("#save-test").addEventListener("click", () => { state.test.title = $("#test-title").value.trim() || "Untitled test"; state.test.timeLimitMinutes = Number($("#test-time").value) || 0; state.test.feedback = $("#test-feedback").value; save(); show("#test-status", "Test settings saved in this browser."); });
@@ -68,10 +69,31 @@
   $("#close-preview").addEventListener("click", () => $("#preview-panel").classList.add("hidden"));
   $("#add-student").addEventListener("click", () => { const name = $("#student-name").value.trim(), email = $("#student-email").value.trim().toLowerCase(); if (!name || !email) return show("#package-status", "Enter a student name and email address.", "error"); if (state.roster.some((student) => student.email === email)) return show("#package-status", "Each roster email must be unique.", "error"); state.roster.push({ id: FlashTest.id("student"), name, email }); $("#student-name").value = ""; $("#student-email").value = ""; save(); render(); });
   $("#roster").addEventListener("click", (event) => { const id = event.target.dataset.removeStudent; if (id) { state.roster = state.roster.filter((student) => student.id !== id); save(); render(); } });
-  $("#generate-packages").addEventListener("click", () => {
+  $("#generate-packages").addEventListener("click", async () => {
     if (!state.test.questions.length || !state.roster.length) return show("#package-status", "Add at least one question and one student first.", "error");
-    state.assignments = state.roster.map((student) => { const assignment = FlashTest.packageAssignment({ test: state.test, student }); FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${student.email.replace(/[^a-z0-9]+/gi, "-")}.ftest`, JSON.stringify(assignment)); return { assignmentId: assignment.assignmentId, studentId: student.id, testId: state.test.id, issuedAt: assignment.issuedAt }; });
-    save(); show("#package-status", `${state.assignments.length} student package${state.assignments.length === 1 ? "" : "s"} downloaded. Distribute each only to its named recipient.`);
+    try {
+      const assignments = [];
+      for (const student of state.roster) {
+        const { package: assignmentPackage, record } = await FlashTest.packageAssignment({ test: state.test, student });
+        FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-${student.email.replace(/[^a-z0-9]+/gi, "-")}.ftest`, JSON.stringify(assignmentPackage));
+        assignments.push(record);
+      }
+      state.assignments = assignments;
+      save();
+      render();
+      show("#package-status", `${state.assignments.length} protected package${state.assignments.length === 1 ? "" : "s"} downloaded. Download the tracking CSV before distributing passwords.`);
+    } catch (error) {
+      show("#package-status", escapeHtml(error.message), "error");
+    }
+  });
+  $("#download-tracking").addEventListener("click", () => {
+    const rows = [["Student Name", "Student Email", "Test", "Assignment ID", "Password", "Issued At"]];
+    for (const assignment of state.assignments) {
+      const student = state.roster.find((item) => item.id === assignment.studentId);
+      rows.push([student?.name, student?.email, state.test.title, assignment.assignmentId, assignment.password, assignment.issuedAt]);
+    }
+    FlashTest.download(`${state.test.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-assignment-tracking.csv`, FlashTest.csvText(rows), "text/csv");
+    show("#package-status", "Author-only assignment tracking CSV downloaded. Do not distribute it to students.");
   });
   $("#import-result").addEventListener("click", () => {
     try {

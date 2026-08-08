@@ -19,15 +19,45 @@ const FlashTest = (() => {
     link.href = URL.createObjectURL(new Blob([text], { type }));
     link.download = filename;
     link.click();
-    URL.revokeObjectURL(link.href);
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
-  function packageAssignment({ test, student }) {
-    return {
+  function bytesToBase64(bytes) {
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  }
+
+  function base64ToBytes(value) {
+    return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+  }
+
+  function randomPassword(length = 16) {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    const values = crypto.getRandomValues(new Uint32Array(length));
+    return Array.from(values, (value) => alphabet[value % alphabet.length]).join("");
+  }
+
+  async function derivePackageKey(password, salt) {
+    if (!crypto.subtle) throw new Error("Password-protected packages require Web Crypto. Use a modern browser over HTTPS or GitHub Pages.");
+    const material = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt, iterations: 310000, hash: "SHA-256" },
+      material,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  }
+
+  async function packageAssignment({ test, student, password = randomPassword() }) {
+    const assignmentId = id("assign");
+    const issuedAt = new Date().toISOString();
+    const assignment = {
       format: "FlashTest Student Assignment",
-      version: 1,
-      assignmentId: id("assign"),
-      issuedAt: new Date().toISOString(),
+      version: 2,
+      assignmentId,
+      issuedAt,
       student: { id: student.id, name: student.name, email: student.email },
       test: {
         id: test.id,
@@ -37,14 +67,47 @@ const FlashTest = (() => {
         questions: test.questions.map((question) => ({ ...question }))
       }
     };
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await derivePackageKey(password, salt);
+    const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(JSON.stringify(assignment)));
+    return {
+      package: {
+        format: "FlashTest Encrypted Student Assignment",
+        version: 2,
+        crypto: { kdf: "PBKDF2", iterations: 310000, hash: "SHA-256", cipher: "AES-GCM", salt: bytesToBase64(salt), iv: bytesToBase64(iv) },
+        ciphertext: bytesToBase64(new Uint8Array(ciphertext))
+      },
+      record: { assignmentId, studentId: student.id, testId: test.id, issuedAt, password }
+    };
   }
 
-  function parseStudentAssignment(text) {
-    const assignment = JSON.parse(text);
-    if (assignment.format !== "FlashTest Student Assignment" || assignment.version !== 1) {
-      throw new Error("This is not a FlashTest student assignment package.");
+  async function parseStudentAssignment(text, password) {
+    let packageData;
+    try {
+      packageData = JSON.parse(text);
+    } catch {
+      throw new Error("This file is not a valid FlashTest assignment package.");
     }
-    return assignment;
+    if (packageData.format !== "FlashTest Encrypted Student Assignment" || packageData.version !== 2) {
+      throw new Error("This is not a current password-protected FlashTest student assignment package.");
+    }
+    try {
+      const salt = base64ToBytes(packageData.crypto.salt);
+      const iv = base64ToBytes(packageData.crypto.iv);
+      const key = await derivePackageKey(password, salt);
+      const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, base64ToBytes(packageData.ciphertext));
+      const assignment = JSON.parse(decoder.decode(plaintext));
+      if (assignment.format !== "FlashTest Student Assignment" || assignment.version !== 2) throw new Error();
+      return assignment;
+    } catch (error) {
+      if (error.message?.includes("Web Crypto")) throw error;
+      throw new Error("The package could not be unlocked. Check the password and try again.");
+    }
+  }
+
+  function csvText(rows) {
+    return rows.map((row) => row.map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
   }
 
   function parseCsv(text) {
@@ -133,5 +196,5 @@ const FlashTest = (() => {
   }
 
   function resultCode(result) { return `FT1:${encode(result)}`; }
-  return { download, id, packageAssignment, parseStudentAssignment, importFlashQuizCsv, createResult, parseResultCode, resultCode, encoder, decoder };
+  return { csvText, download, id, packageAssignment, parseStudentAssignment, importFlashQuizCsv, createResult, parseResultCode, resultCode, encoder, decoder };
 })();

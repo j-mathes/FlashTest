@@ -12,9 +12,11 @@ Both applications are static files and work on GitHub Pages without a server or 
 1. Open the Author app and save the test details.
 2. Add multiple-choice questions manually or import a FlashQuiz CSV deck, then preview the full test or an individual question without creating a student record.
 3. Add roster entries.
-4. Generate student packages. Each `.ftest` file is bound to one roster entry and is downloaded for distribution.
-5. The student opens only the Student app, loads their package, completes the test, and sends the `FT1:` completion code to the instructor.
+4. Generate protected student packages. FlashTest creates one AES-GCM-encrypted `.ftest` file and a unique password for each roster entry, then makes an author-only tracking CSV available for download.
+5. The student opens only the Student app, loads their package, enters the separately supplied password, completes the test, and sends the `FT1:` completion code to the instructor.
 6. The instructor pastes the code into the Author app. It is accepted only when the package assignment, test, and student identity match that browser's author record, then it is regraded from the original test answer key.
+
+Send the package and its password through separate channels where practical. Keep the tracking CSV private: it contains each student's generated password and assignment ID.
 
 ## Importing FlashQuiz CSV Decks
 
@@ -33,9 +35,9 @@ Use **Preview full test** to move through the complete assessment with randomize
 
 ## Package Boundary
 
-Student assignment packages use the `FlashTest Student Assignment` format. The Author app does not import that format: it only creates assignments and accepts `FlashTest Student Result` codes. This keeps the standard application workflow separate and ensures a result code is useful only alongside the author-held test, roster, and assignment records.
+The student receives a version 2 `FlashTest Encrypted Student Assignment` package. Its visible file contents contain only encryption metadata and ciphertext; the inner `FlashTest Student Assignment` is available only after password unlock. The Author app does not import either assignment format: it only creates assignments and accepts `FlashTest Student Result` codes. This keeps the standard application workflow separate and ensures a result code is useful only alongside the author-held test, roster, and assignment records.
 
-Because both apps run entirely in a student's browser, this is a workflow boundary, not a high-security access-control system. A determined user can inspect a local package or modify browser state. Reliable prevention of answer extraction, identity fraud, timer manipulation, or retake resets requires a server-side validation service. Encryption, ZIP packages, FlashQuiz bundle/Excel import, image support, attempt tracking, analytics, and PDF reporting are planned next.
+Student packages use AES-256-GCM with a unique 16-character generated password, a random salt and initialization vector, and a PBKDF2-SHA-256-derived key with 310,000 iterations. The author-only tracking CSV contains student name, email, test title, assignment ID, password, and issue time. This prevents casual inspection of a package file; it does not protect answers from a determined student after the package has been unlocked in their browser. Reliable prevention of answer extraction, identity fraud, timer manipulation, or retake resets requires a server-side validation service. ZIP packages, FlashQuiz bundle/Excel import, image support, attempt tracking, analytics, and PDF reporting are planned next.
 
 ## GitHub Pages
 
@@ -45,11 +47,11 @@ After publishing the repository's `main` branch root with GitHub Pages, use:
 - `https://j-mathes.github.io/FlashTest/author/` for authoring and grading
 - `https://j-mathes.github.io/FlashTest/student/` for students
 
-For local use, open `index.html` in a modern browser. Browser storage keeps initial author data on that browser only.
+Browser storage keeps initial author data on that browser only. Creating or unlocking protected packages uses the browser's Web Crypto API, which requires a secure context. GitHub Pages provides this through HTTPS; for local development, serve the files through `localhost` rather than relying on `file:` URLs.
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests, FlashQuiz CSV deck import, no-record author previews of a complete test or a single question, roster entries, individual package downloads, randomized student question order, timed test sessions, opaque result codes, and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, encrypted packages, CSV/XLSX roster import/export, multi-device author records, rich media, reports, or charts.
+The first implemented slice supports hand-authored multiple-choice tests, FlashQuiz CSV deck import, no-record author previews of a complete test or a single question, roster entries, generated per-student AES-GCM-encrypted packages and passwords, author-only password-tracking CSV export, randomized student question order, timed test sessions, opaque result codes, and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, CSV/XLSX roster import/export, multi-device author records, rich media, reports, or charts.
 
 ## License
 
