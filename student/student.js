@@ -2,6 +2,7 @@
   const $ = (selector) => document.querySelector(selector);
   const state = { assignment: null, packageText: "", questions: [], index: 0, answers: [], startedAt: 0, selected: null, timer: null };
   const show = (selector, message, kind = "error") => { $(selector).innerHTML = `<div class="status ${kind}">${message}</div>`; };
+  const escapeHtml = (value) => String(value).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
   const switchTo = (selector) => { ["#load-screen", "#start-screen", "#test-screen", "#complete-screen"].forEach((screen) => $(screen).classList.toggle("hidden", screen !== selector)); };
   const shuffle = (items) => [...items].sort(() => crypto.getRandomValues(new Uint32Array(1))[0] / 0xffffffff - .5);
   function formatTime(milliseconds) { const seconds = Math.max(0, Math.ceil(milliseconds / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; }
@@ -31,6 +32,24 @@
   $("#begin-test").addEventListener("click", () => { state.questions = shuffle(state.assignment.test.questions); state.startedAt = Date.now(); $("#timer").classList.toggle("hidden", !state.assignment.test.timeLimitMinutes); state.timer = setInterval(updateTimer, 1000); renderQuestion(); switchTo("#test-screen"); });
   $("#answers").addEventListener("click", (event) => { const button = event.target.closest("[data-choice]"); if (!button) return; $("#answers").querySelectorAll(".answer").forEach((answer) => answer.classList.remove("selected")); button.classList.add("selected"); state.selected = decodeURIComponent(button.dataset.choice); $("#next-question").disabled = false; });
   $("#next-question").addEventListener("click", () => { const question = state.questions[state.index]; state.answers.push({ questionId: question.id, choice: state.selected }); state.index += 1; if (state.index === state.questions.length) complete(); else renderQuestion(); });
-  function complete() { if (!state.assignment || $("#complete-screen").classList.contains("hidden") === false) return; clearInterval(state.timer); $("#timer").classList.add("hidden"); const result = FlashTest.createResult(state.assignment, state.answers, { startedAt: new Date(state.startedAt).toISOString(), durationMs: Date.now() - state.startedAt }); const code = FlashTest.resultCode(result); $("#completion-code").value = code; const feedback = state.assignment.test.feedback; $("#completion-message").textContent = feedback === "none" ? "Your instructor controls feedback for this test. Copy this entire code into an email." : "Your result has been recorded. Copy this entire code into an email to your instructor."; switchTo("#complete-screen"); }
+  function renderFeedback() {
+    const policy = state.assignment.test.feedback;
+    const answerMap = new Map(state.answers.map((answer) => [answer.questionId, answer.choice]));
+    const rows = state.assignment.test.questions.map((question) => ({ question, answer: answerMap.get(question.id), correct: answerMap.get(question.id) === question.correctAnswer }));
+    const correct = rows.filter((row) => row.correct).length;
+    const score = Math.round((correct / rows.length) * 100);
+    $("#feedback-panel").classList.toggle("hidden", policy === "none");
+    $("#feedback-list").innerHTML = "";
+    if (policy === "none") return;
+    $("#feedback-title").textContent = `Score: ${correct} of ${rows.length} (${score}%)`;
+    if (policy === "score") return;
+    const showAnswers = policy === "answers";
+    $("#feedback-list").innerHTML = rows.map((row, index) => {
+      const outcome = row.correct ? "Correct" : "Incorrect";
+      const details = showAnswers ? `<span>Your answer: ${escapeHtml(row.answer || "No answer")}</span><span>Correct answer: ${escapeHtml(row.question.correctAnswer)}</span>${row.question.reference ? `<span>${escapeHtml(row.question.reference)}</span>` : ""}` : "";
+      return `<article class="feedback-item ${row.correct ? "correct" : "incorrect"}"><strong>${index + 1}. ${outcome}</strong>${details}</article>`;
+    }).join("");
+  }
+  function complete() { if (!state.assignment || $("#complete-screen").classList.contains("hidden") === false) return; clearInterval(state.timer); $("#timer").classList.add("hidden"); const result = FlashTest.createResult(state.assignment, state.answers, { startedAt: new Date(state.startedAt).toISOString(), durationMs: Date.now() - state.startedAt }); const code = FlashTest.resultCode(result); $("#completion-code").value = code; const feedback = state.assignment.test.feedback; $("#completion-message").textContent = feedback === "none" ? "Your instructor controls feedback for this test. Copy the complete block, including its BEGIN and END lines, into an email." : "Your result has been recorded. Copy the complete block, including its BEGIN and END lines, into an email to your instructor."; renderFeedback(); switchTo("#complete-screen"); }
   $("#copy-code").addEventListener("click", async () => { await navigator.clipboard.writeText($("#completion-code").value); show("#completion-status", "Completion code copied. Send it to your instructor.", "ok"); });
 })();

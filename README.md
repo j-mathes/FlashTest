@@ -13,7 +13,7 @@ Both applications are static files and work on GitHub Pages without a server or 
 2. Add multiple-choice questions manually or import a FlashQuiz CSV deck, then preview the full test or an individual question without creating a student record.
 3. Add roster entries individually or import a CSV roster. Existing emails are skipped, so imports safely merge into an existing roster without altering issued assignments.
 4. Generate protected student packages. FlashTest creates one AES-GCM-encrypted `.ftest` file and a unique password for each roster entry, then makes an author-only tracking CSV available for download.
-5. The student opens only the Student app, loads their package, enters the separately supplied password, completes the test, and sends the `FT1:` completion code to the instructor.
+5. The student opens only the Student app, loads their package, enters the separately supplied password, completes the test, and sends the complete delimited result block to the instructor.
 6. The instructor pastes the code into the Author app. It is accepted only when the package assignment, test, and student identity match that browser's author record, then it is regraded from the original test answer key.
 
 Send the package and its password through separate channels where practical. Keep the tracking CSV private: it contains each student's generated password and assignment ID.
@@ -34,6 +34,31 @@ Level names are retained for author reference. References and rich image cells a
 ## Author Preview
 
 Use **Preview full test** to move through the complete assessment with randomized answer order, or use the preview control beside a question to open that question alone. Preview never creates a student package, result, attempt, or grade record.
+
+## Student Feedback
+
+The author selects one feedback policy for each test. Feedback appears only after the student submits every answer:
+
+| Setting | Student sees after submission |
+|---|---|
+| Overall score only | Correct-answer count and percentage |
+| Question correctness | Score plus a correct/incorrect result for every question |
+| Correct answers and references | Question correctness, the student's answer, correct answer, and any imported reference text |
+| No feedback | No score or question feedback |
+
+## Sending Results
+
+The Student app generates a PEM-style result block for copy/paste into an email:
+
+```text
+-----BEGIN FLASHTEST RESULT-----
+FT1:...
+-----END FLASHTEST RESULT-----
+```
+
+Students should include both delimiter lines. The Author app accepts the complete block and also continues to accept the older unwrapped `FT1:` format. The delimiters are copy/paste markers modeled after PEM formatting; they are not a digital signature or certificate.
+
+The `FT1:` payload is Base64-encoded for transport, not encrypted. It includes the student identity, test/assignment IDs, answer selections, and timing information. Send it only to the instructor through an appropriate channel. The Author app recomputes the score from its retained answer key, but an offline-only result block cannot prove that a determined user did not modify it.
 
 ## Managing a Roster
 
@@ -59,7 +84,7 @@ Author tests, rosters, assignment records, passwords, and imported results are s
 
 ## Current Scope
 
-The first implemented slice supports hand-authored multiple-choice tests, FlashQuiz CSV deck import, no-record author previews of a complete test or a single question, manual and CSV roster import, roster status CSV export, generated per-student AES-GCM-encrypted packages and passwords, author-only password-tracking CSV export, randomized student question order, timed test sessions, opaque result codes, and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, XLSX roster import/export, multi-device author records, rich media, reports, or charts.
+The first implemented slice supports hand-authored multiple-choice tests, FlashQuiz CSV deck import, no-record author previews of a complete test or a single question, manual and CSV roster import, roster status CSV export, generated per-student AES-GCM-encrypted packages and passwords, author-only password-tracking CSV export, randomized student question order, timed test sessions, delimited result codes, and author-side result matching/regrading. It deliberately does not yet support FlashQuiz bundle/Excel imports, ZIP packaging, XLSX roster import/export, multi-device author records, rich media, reports, or charts.
 
 ## License
 

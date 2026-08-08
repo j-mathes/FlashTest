@@ -85,6 +85,13 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible { outline: 3p
 .answer:hover, .answer.selected { border-color: var(--green); background: #edf7f0; }
 .choice-tag { display: grid; width: 28px; height: 28px; place-items: center; flex: 0 0 auto; color: white; background: var(--forest); border-radius: 50%; font-family: ui-monospace, Consolas, monospace; font-size: .8rem; font-weight: 700; }
 .result-code { width: 100%; min-height: 150px; font-family: ui-monospace, Consolas, monospace; font-size: .78rem; word-break: break-all; }
+.feedback-panel { margin: 24px 0; padding: 18px; background: #f8faf7; border: 1px solid var(--line); border-radius: 5px; }
+.feedback-panel h2 { margin-bottom: 14px; font-size: 1.25rem; font-weight: 500; }
+.feedback-list { display: grid; gap: 8px; }
+.feedback-item { display: grid; gap: 5px; padding: 11px 12px; border-left: 4px solid var(--line); background: white; font-size: .92rem; }
+.feedback-item.correct { border-left-color: var(--green); }
+.feedback-item.incorrect { border-left-color: var(--coral); }
+.feedback-item span { color: var(--muted); line-height: 1.35; }
 .hidden { display: none !important; }
 
 @media (max-width: 760px) {

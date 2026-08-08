@@ -204,14 +204,18 @@ const FlashTest = (() => {
   }
 
   function parseResultCode(code) {
-    if (!code.startsWith("FT1:")) throw new Error("This is not a FlashTest result code.");
-    const result = decode(code.slice(4));
+    const normalized = code.trim()
+      .replace(/^-----BEGIN FLASHTEST RESULT-----\s*/i, "")
+      .replace(/\s*-----END FLASHTEST RESULT-----$/i, "")
+      .trim();
+    if (!normalized.startsWith("FT1:")) throw new Error("This is not a FlashTest result code.");
+    const result = decode(normalized.slice(4));
     if (result.format !== "FlashTest Student Result" || result.version !== 1) {
       throw new Error("This result code uses an unsupported format.");
     }
     return result;
   }
 
-  function resultCode(result) { return `FT1:${encode(result)}`; }
+  function resultCode(result) { return `-----BEGIN FLASHTEST RESULT-----\nFT1:${encode(result)}\n-----END FLASHTEST RESULT-----`; }
   return { csvText, download, id, packageAssignment, parseStudentAssignment, importFlashQuizCsv, importRosterCsv, createResult, parseResultCode, resultCode, encoder, decoder };
 })();
